@@ -161,7 +161,7 @@ func _build_ui() -> void:
 	column.add_theme_constant_override("separation", 7)
 	margin.add_child(column)
 
-	var title := UiKit.make_label("🎒 Gear/UI 미리보기 — 3탭 가방 · 몬스터 상세 · 슬롯 장비", 16, UiKit.COLOR_GOLD)
+	var title := UiKit.make_label("Gear/UI 미리보기 — 3탭 가방 · 몬스터 상세 · 슬롯 장비", 16, UiKit.COLOR_GOLD)
 	column.add_child(title)
 
 	var subtitle := UiKit.make_label("샘플 데이터는 파티/하네스 가방이 비어 있을 때만 채워요. 아래 버튼으로 패널을 열어 확인하세요.", 10, UiKit.COLOR_TEXT_MUTED)
@@ -175,31 +175,31 @@ func _build_ui() -> void:
 	button_row.add_theme_constant_override("v_separation", 4)
 	column.add_child(button_row)
 
-	var bag_btn := UiKit.make_button("🎒 가방 열기", true)
+	var bag_btn := UiKit.make_button("가방 열기", true)
 	bag_btn.add_theme_font_size_override("font_size", 11)
 	bag_btn.custom_minimum_size = Vector2(0, 30)
 	bag_btn.pressed.connect(_open_bag)
 	button_row.add_child(bag_btn)
 
-	var equip_btn := UiKit.make_button("🪖 슬롯 장비 열기 (선두 · 머리)", true)
+	var equip_btn := UiKit.make_button("슬롯 장비 열기 (선두 · 머리)", true)
 	equip_btn.add_theme_font_size_override("font_size", 11)
 	equip_btn.custom_minimum_size = Vector2(0, 30)
 	equip_btn.pressed.connect(func() -> void: _open_slot_equip(0, "head"))
 	button_row.add_child(equip_btn)
 
-	var hud_btn := UiKit.make_button("🗺️ WorldHud 토글", true)
+	var hud_btn := UiKit.make_button("WorldHud 토글", true)
 	hud_btn.add_theme_font_size_override("font_size", 11)
 	hud_btn.custom_minimum_size = Vector2(0, 30)
 	hud_btn.pressed.connect(_toggle_world_hud)
 	button_row.add_child(hud_btn)
 
-	var toast_btn := UiKit.make_button("🔔 구역 토스트")
+	var toast_btn := UiKit.make_button("구역 토스트")
 	toast_btn.add_theme_font_size_override("font_size", 11)
 	toast_btn.custom_minimum_size = Vector2(0, 30)
 	toast_btn.pressed.connect(_preview_zone_toast)
 	button_row.add_child(toast_btn)
 
-	var menu_btn := UiKit.make_button("≡ 메뉴 서랍")
+	var menu_btn := UiKit.make_button("메뉴 서랍")
 	menu_btn.add_theme_font_size_override("font_size", 11)
 	menu_btn.custom_minimum_size = Vector2(0, 30)
 	menu_btn.pressed.connect(_open_menu_drawer)
@@ -256,7 +256,7 @@ func _refresh_roster() -> void:
 		GameState.party.size(),
 	]
 	if _hint_label.text == "":
-		_hint_label.text = "가방 장비 카드 탭 → harness_selected(bag_idx), '부위 장비 화면' 버튼 → open_equip_requested(slot) 신호를 이 미리보기 씬이 받습니다. WorldHud의 ≡ 메뉴 → MenuDrawer, 파티/가방/저장 타일 → host 시그널."
+		_hint_label.text = "가방 장비 카드 탭 → harness_selected(bag_idx), '부위 장비 화면' 버튼 → open_equip_requested(slot) 신호를 이 미리보기 씬이 받습니다. WorldHud의 메뉴 → MenuDrawer, 파티/가방/저장 타일 → host 시그널."
 
 
 # ---- 패널 열기/닫기 ----
@@ -340,7 +340,7 @@ func _toggle_world_hud() -> void:
 	_world_hud.set_zone_title("금빛마을")
 	_world_hud.set_player_tile(GameState.tx, GameState.ty)
 	_world_hud.show_zone_toast("금빛마을", "별빛이 내리는 첫 마을")
-	_set_hint("WorldHud 표시 — 좌상단 골드/거점 배지, 우상단 42×28 미니맵 + ≡ 메뉴(→ MenuDrawer), 상단 중앙 토스트(~2초 후 자동 숨김).", UiKit.COLOR_CYAN_SOFT)
+	_set_hint("WorldHud 표시 — 좌상단 골드/거점 배지, 우상단 42×28 미니맵 + 메뉴(→ MenuDrawer), 상단 중앙 토스트(~2초 후 자동 숨김).", UiKit.COLOR_CYAN_SOFT)
 
 
 func _preview_zone_toast() -> void:

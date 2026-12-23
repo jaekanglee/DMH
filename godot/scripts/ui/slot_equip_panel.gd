@@ -286,7 +286,7 @@ func _refresh() -> void:
 	var mon_name := str(mon.get("name", "?"))
 	var level := int(mon.get("level", 1))
 
-	_title_label.text = "%s %s · %s 장비" % [str(meta.get("icon", "🛡️")), mon_name, str(meta.get("label", slot))]
+	_title_label.text = "%s %s · %s 장비" % [str(meta.get("icon", "[장비]")), mon_name, str(meta.get("label", slot))]
 	_sprite_rect.texture = UiKit.load_species_texture(species_id)
 	_mon_name_label.text = mon_name
 	_mon_meta_label.text = "Lv.%d · %s" % [level, str(meta.get("label", slot))]

@@ -3,8 +3,8 @@ extends Control
 ## WorldHud는 GameState 시그널(gold_changed · party_changed · town_discovered · base_claimed)과
 ## GameData.towns만 구독하며 월드 씬 내부 노드를 직접 참조하지 않는다.
 ## 구성:
-##   좌상단: 골드 배지(🪙 400G) · 거점 수 배지(claimed_base_count() / town_count()) · 선택 구역명 pill
-##   우상단: 42×28 논리 미니맵(발견 마을 파랑 · 거점 노랑 · 미발견 회색 · 플레이어 점) + "≡ 메뉴" 버튼
+##   좌상단: 골드 배지(400G) · 거점 수 배지(claimed_base_count() / town_count()) · 선택 구역명 pill
+##   우상단: 42×28 논리 미니맵(발견 마을 파랑 · 거점 노랑 · 미발견 회색 · 플레이어 점) + "메뉴" 버튼
 ##   상단 중앙: show_zone_toast(title, subtitle) — 약 2초 뒤 자동으로 사라지는 토스트
 ## 공개 API:
 ##   refresh()                                     — 상태 배지·미니맵 수동 새로고침 (안전)
@@ -13,7 +13,7 @@ extends Control
 ##   clear_player_tile()                           — 플레이어 마커 제거
 ##   show_zone_toast(title, subtitle = "")         — 상단 중앙 토스트
 ## 시그널:
-##   menu_requested() — "≡ 메뉴" 버튼 (MenuDrawer를 여는 것은 호스트/Core 몫)
+##   menu_requested() — "메뉴" 버튼 (MenuDrawer를 여는 것은 호스트/Core 몫)
 
 signal menu_requested()
 
@@ -218,7 +218,7 @@ func _build() -> void:
 	_zone_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_zone_pill.add_child(_zone_label)
 
-	# ---- 우상단: [42×28 미니맵] [≡ 메뉴] ----
+	# ---- 우상단: [42×28 미니맵] [메뉴] ----
 	var top_right := HBoxContainer.new()
 	top_right.name = "TopRight"
 	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -253,7 +253,7 @@ func _build() -> void:
 	_minimap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_minimap_frame.add_child(_minimap)
 
-	_menu_button = UiKit.make_button("≡ 메뉴")
+	_menu_button = UiKit.make_button("메뉴")
 	_menu_button.name = "MenuButton"
 	_menu_button.add_theme_font_size_override("font_size", 11)
 	_menu_button.custom_minimum_size = Vector2(56.0, 30.0)
@@ -308,9 +308,9 @@ func _build() -> void:
 func refresh() -> void:
 	if not _built:
 		return
-	_gold_label.text = "🪙 %dG" % GameState.gold
+	_gold_label.text = "%dG" % GameState.gold
 	var town_total: int = maxi(1, GameData.town_count())
-	_base_label.text = "🏰 거점 %d/%d" % [GameState.claimed_base_count(), town_total]
+	_base_label.text = "거점 %d/%d" % [GameState.claimed_base_count(), town_total]
 	_zone_pill.visible = _zone_title != ""
 	_zone_label.text = _zone_title
 	if _minimap != null and is_instance_valid(_minimap):

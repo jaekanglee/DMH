@@ -310,7 +310,7 @@ func _make_slot_card(slot: String, entry: Variant) -> PanelContainer:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 4)
 	col.add_child(top)
-	top.add_child(UiKit.make_label(str(meta.get("icon", "🛡️")), 14, UiKit.COLOR_TEXT))
+	top.add_child(UiKit.make_label(str(meta.get("icon", "[장비]")), 14, UiKit.COLOR_TEXT))
 	var head_label := UiKit.make_label(str(meta.get("label", slot)), 10, UiKit.COLOR_TEXT)
 	head_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(head_label)
