@@ -2,10 +2,12 @@ extends Node2D
 ## 타운 디펜스 필드 드로어 — index.html renderDefenseCanvas()의 배경·전술 링·경고 쉐브론 이식.
 ##
 ## 논리 좌표(원본과 동일): 코어 (80,68) · 내부 위험 링 r=28 · 중간 요격 링 r=56 · 외곽 경고 링 r=92.
+## 지휘 스킬 사거리(r=78)는 전술 링과 구분되는 얇은 청록 점선 원으로 은은하게 표시한다.
 ## 부모 defense.gd가 이 노드의 scale을 1.9로 두고 640×360 화면 중앙에 맞춘다.
 
 const SPRITE_DIR := "res://assets/sprites/"
 const CORE := Vector2(80.0, 68.0)
+const COMMAND_RADIUS := 78.0
 
 var tex: Dictionary = {}
 var anim_t: float = 0.0
@@ -29,6 +31,14 @@ func _draw_dashed_circle(center: Vector2, radius: float, col: Color, width: floa
 		var a0 := deg_to_rad(float(i) * 10.0)
 		var a1 := deg_to_rad(float(i) * 10.0 + 5.5)
 		draw_arc(center, radius, a0, a1, 6, col, width, true)
+
+
+func _draw_dotted_circle(center: Vector2, radius: float, col: Color, width: float) -> void:
+	# 지휘 스킬 사거리 가이드: 5°마다 2°짜리 짧은 점 조각 72개 — 전술 링(10° 중 5.5° 호)과 구분되는 촘촘한 점선.
+	for i in range(72):
+		var a0 := deg_to_rad(float(i) * 5.0)
+		var a1 := deg_to_rad(float(i) * 5.0 + 2.0)
+		draw_arc(center, radius, a0, a1, 3, col, width, true)
 
 
 func _draw() -> void:
@@ -55,6 +65,8 @@ func _draw() -> void:
 	_draw_dashed_circle(CORE, 28.0, Color(248.0 / 255.0, 113.0 / 255.0, 113.0 / 255.0, 0.65), 1.4)
 	_draw_dashed_circle(CORE, 56.0, Color(250.0 / 255.0, 204.0 / 255.0, 21.0 / 255.0, 0.45), 1.4)
 	_draw_dashed_circle(CORE, 92.0, Color(74.0 / 255.0, 222.0 / 255.0, 128.0 / 255.0, 0.35), 1.4)
+	# 4-1) 지휘 스킬 유효 범위 가이드 (r=78 · 은은한 청록 점선)
+	_draw_dotted_circle(CORE, COMMAND_RADIUS, Color(125.0 / 255.0, 227.0 / 255.0, 252.0 / 255.0, 0.42), 1.5)
 	# 5) 모서리 나무 프레임
 	var tree_tex: Texture2D = tex.get("tile_tree")
 	if tree_tex != null:

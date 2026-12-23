@@ -6,7 +6,7 @@ extends Control
 ## · 적: maxHp = round(55 + lv×16) · 속도 12~16 · 코어 10m 이내 도달 시 코어 피해 8 + lv×2 후 소멸
 ## · 4방향(상·하·좌·우) 외곽 등장 + 붉게 점멸하는 쉐브론 경고
 ## · 수비 자동 시전: 초 단위 쿨타임 = 스킬 cd × 0.72 · 적 2마리 이상이면 42% 확률로 범위 스킬
-## · 지휘 스킬: 반경 78 · 모든 습격 적 HP -24 (적이 있을 때만, 사용 횟수는 평가 반영) · 1x/2x 배속
+## · 지휘 스킬: 반경 78 · 범위 안의 모든 습격 적 HP -24 (범위 안에 적이 0마리면 사용 횟수·쿨타임 소비 없이 안내만) · 1x/2x 배속
 ## · 평가(0~100): HP 35 + 최소 침범 거리 25 + 시간 20 + 스킬 절제 20 → S/A/B/C
 ## · 보상: 골드 · 파티 EXP +24/신뢰도 +2 · 등급별 확률 하네스 드롭(미드롭 +40G) · 수호 도트몬 합류(파티 6마리↑ +80G)
 ## 결과는 defense_finished(result)로 Main에 알린다.
@@ -32,6 +32,8 @@ const AOE_CHANCE := 0.42
 const COMMAND_RADIUS := 78.0
 const COMMAND_DAMAGE := 24.0
 const INITIAL_SPAWN_TIMER := 0.4
+const COMMAND_EMPTY_NOTICE := "범위 안에 습격 적이 없어요!"
+const NOTICE_SECONDS := 1.6
 const DEFENDER_SCALE := 0.27
 const RAIDER_SCALE := 0.3125
 
@@ -61,6 +63,8 @@ var _chip_wave: Label = null
 var _chip_core: Label = null
 var _chip_skill: Label = null
 var _info_label: Label = null
+var _notice_label: Label = null
+var _notice_t: float = 0.0
 var _speed_btn: Button = null
 
 
@@ -112,6 +116,23 @@ func _build_hud() -> void:
 	_chip_wave = _make_chip(top_bar, chip_bg, UiKit.COLOR_BORDER_SOFT, UiKit.COLOR_TEXT)
 	_chip_core = _make_chip(top_bar, chip_bg, Color(0.98, 0.8, 0.08, 0.55), UiKit.COLOR_GOLD_SOFT)
 	_chip_skill = _make_chip(top_bar, chip_bg, Color(0.22, 0.74, 0.97, 0.5), UiKit.COLOR_CYAN_SOFT)
+
+	# 상단 칩 바로 아래: 지휘 스킬 무효 안내 (잠깐 떴다 사라짐)
+	_notice_label = UiKit.make_label("", 10, UiKit.COLOR_GOLD_SOFT)
+	_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notice_label.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.07, 0.92))
+	_notice_label.add_theme_constant_override("outline_size", 4)
+	_notice_label.visible = false
+	add_child(_notice_label)
+	_notice_label.anchor_left = 0.0
+	_notice_label.anchor_right = 1.0
+	_notice_label.anchor_top = 0.0
+	_notice_label.anchor_bottom = 0.0
+	_notice_label.offset_left = 0.0
+	_notice_label.offset_right = 0.0
+	_notice_label.offset_top = 34.0
+	_notice_label.offset_bottom = 52.0
 
 	# 하단 바: 최소 침범 거리 · 경과 시간 + 지휘 스킬 · 배속
 	var bottom := HBoxContainer.new()
@@ -259,6 +280,10 @@ func _process(delta: float) -> void:
 	_field.anim_t = _anim_t
 	_field.core_hp_ratio = core_hp / maxf(1.0, core_max)
 	_field.queue_redraw()
+	if _notice_t > 0.0:
+		_notice_t = maxf(0.0, _notice_t - delta)
+		if _notice_label != null and _notice_t <= 0.0:
+			_notice_label.visible = false
 	if finished:
 		return
 	var dt := delta * float(speed)
@@ -395,19 +420,40 @@ func _el_color(el_id: String) -> Color:
 	return Color.from_string(str(info.get("color", "#7d8590")), UiKit.COLOR_TEXT_DIM)
 
 
-func _use_command_skill() -> void:
-	## 지휘 스킬: 적이 1마리 이상일 때만 발동 · 코어 주변 반경 78 안의 모든 습격 적 HP -24 · 사용 횟수 기록.
-	## (MIGRATION_SPEC §3.3: 반경 78 안의 모든 습격 적 -24)
-	if finished or enemies.is_empty():
-		return
-	skill_uses += 1
-	effects.append({"type": "aoe", "x": CORE_X, "y": CORE_Y, "r": COMMAND_RADIUS, "col": Color("#ffd447"), "t": 0.35})
+func _command_targets() -> Array[Dictionary]:
+	## 코어 주변 반경 COMMAND_RADIUS(78) 안에 있는 습격 적 목록.
+	var in_range: Array[Dictionary] = []
 	for e in enemies:
 		var dd := Vector2(float(e["x"]) - CORE_X, float(e["y"]) - CORE_Y).length()
 		if dd <= COMMAND_RADIUS:
-			e["hp"] = float(e["hp"]) - COMMAND_DAMAGE
-			e["hitFlash"] = 0.2
-			_flash_enemy(e)
+			in_range.append(e)
+	return in_range
+
+
+func _show_notice(text: String) -> void:
+	_notice_t = NOTICE_SECONDS if text != "" else 0.0
+	if _notice_label != null:
+		_notice_label.text = text
+		_notice_label.visible = text != ""
+
+
+func _use_command_skill() -> void:
+	## 지휘 스킬: 반경 78 안에 습격 적이 1마리 이상 있을 때만 발동 · 해당 적 모두 HP -24 · 사용 횟수 기록.
+	## (MIGRATION_SPEC §3.3: 반경 78 안의 모든 습격 적 -24)
+	## 범위 안에 적이 0마리면 사용 횟수(절제 점수)·쿨타임을 소비하지 않고 안내만 띄운다.
+	if finished:
+		return
+	var in_range := _command_targets()
+	if in_range.is_empty():
+		_show_notice(COMMAND_EMPTY_NOTICE)
+		return
+	skill_uses += 1
+	_show_notice("")
+	effects.append({"type": "aoe", "x": CORE_X, "y": CORE_Y, "r": COMMAND_RADIUS, "col": Color("#ffd447"), "t": 0.35})
+	for e in in_range:
+		e["hp"] = float(e["hp"]) - COMMAND_DAMAGE
+		e["hitFlash"] = 0.2
+		_flash_enemy(e)
 	_update_hud_numbers()
 
 
