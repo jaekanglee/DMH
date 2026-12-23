@@ -1,10 +1,10 @@
 extends Control
 ## 전체화면 메뉴 서랍 — index.html openMenuDrawer() 이식 (Gear/UI 소유, scenes/ui/MenuDrawer.tscn).
-## WorldHud의 "≡ 메뉴" 버튼(menu_requested)을 호스트가 받아 이 씬을 연다.
+## WorldHud의 "메뉴" 버튼(menu_requested)을 호스트가 받아 이 씬을 연다.
 ## 구성:
-##   헤더: "≡ 메뉴" 제목 + 닫기 버튼
+##   헤더: "메뉴" 제목 + 닫기 버튼
 ##   요약 배지: 보유 골드 · 거점 수(claimed_base_count() / town_count()) · 파티 수
-##   타일 3종: 🛡️ 파티(몬스터 상세) · 🎒 가방 · 💾 저장 (+ 저장 완료 피드백 토스트)
+##   타일 3종: [파티] 파티(몬스터 상세) · [가방] 가방 · [저장] 저장 (+ 저장 완료 피드백 토스트)
 ##   배경 탭 / 닫기 버튼 / Esc → closed()
 ## 시그널:
 ##   party_requested()  — 파티/몬스터 상세 열기 요청
@@ -88,7 +88,7 @@ func _build() -> void:
 	title_row.add_theme_constant_override("separation", 8)
 	column.add_child(title_row)
 
-	var title_label := UiKit.make_label("≡ 메뉴", 16, UiKit.COLOR_GOLD)
+	var title_label := UiKit.make_label("메뉴", 16, UiKit.COLOR_GOLD)
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(title_label)
@@ -121,19 +121,19 @@ func _build() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	column.add_child(grid)
 
-	var party_tile := _make_tile("🛡️", "파티 / 몬스터 상세", UiKit.COLOR_TEXT_MUTED)
+	var party_tile := _make_tile("[파티]", "파티 / 몬스터 상세", UiKit.COLOR_TEXT_MUTED)
 	var party_panel: PanelContainer = party_tile["tile"]
 	grid.add_child(party_panel)
 	_party_desc_label = party_tile["desc"]
 	UiKit.attach_click(party_panel, _on_party_pressed)
 
-	var bag_tile := _make_tile("🎒", "가방", UiKit.COLOR_GOLD_SOFT)
+	var bag_tile := _make_tile("[가방]", "가방", UiKit.COLOR_GOLD_SOFT)
 	var bag_panel: PanelContainer = bag_tile["tile"]
 	grid.add_child(bag_panel)
 	_bag_desc_label = bag_tile["desc"]
 	UiKit.attach_click(bag_panel, _on_bag_pressed)
 
-	var save_tile := _make_tile("💾", "저장", UiKit.COLOR_TEXT_MUTED)
+	var save_tile := _make_tile("[저장]", "저장", UiKit.COLOR_TEXT_MUTED)
 	var save_panel: PanelContainer = save_tile["tile"]
 	grid.add_child(save_panel)
 	_save_desc_label = save_tile["desc"]
@@ -246,9 +246,9 @@ func refresh() -> void:
 	var claimed: int = GameState.claimed_base_count()
 	var party_count: int = GameState.party.size()
 	var harness_count: int = GameState.harness_bag.size()
-	_gold_label.text = "🪙 %dG" % GameState.gold
-	_base_label.text = "🏰 거점 %d/%d" % [claimed, town_total]
-	_party_label.text = "🐾 파티 %d마리" % party_count
+	_gold_label.text = "%dG" % GameState.gold
+	_base_label.text = "거점 %d/%d" % [claimed, town_total]
+	_party_label.text = "파티 %d마리" % party_count
 	_party_desc_label.text = "%d마리 보유 · 몬스터 상세" % party_count
 	_bag_desc_label.text = "%dG · 장비 %d개" % [GameState.gold, harness_count]
 	_save_desc_label.text = "진행 상황 기록"
@@ -280,7 +280,7 @@ func _on_save_pressed() -> void:
 	## (호스트가 sfx·오버레이 닫기 등 후속 처리를 원하면 save_requested()를 구독하면 된다.)
 	var ok: bool = GameState.save_game()
 	if ok:
-		_flash_feedback("💾 저장 완료! (%s)" % GameState.SAVE_PATH, true)
+		_flash_feedback("저장 완료! (%s)" % GameState.SAVE_PATH, true)
 	else:
 		_flash_feedback("저장에 실패했어요.", false)
 	save_requested.emit()

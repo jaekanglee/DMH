@@ -36,10 +36,19 @@ const FALLBACK_GRADE_COLORS := {
 }
 
 const FALLBACK_SLOT_META := {
-	"head": {"label": "머리", "icon": "🪖", "baseName": "수호의 머리 하네스"},
-	"body": {"label": "몸", "icon": "🦺", "baseName": "수호의 몸통 하네스"},
-	"gloves": {"label": "장갑", "icon": "🧤", "baseName": "수호의 장갑 하네스"},
-	"legs": {"label": "다리", "icon": "🥾", "baseName": "수호의 다리 하네스"},
+	"head": {"label": "머리", "icon": "[머리]", "baseName": "수호의 머리 하네스"},
+	"body": {"label": "몸", "icon": "[몸]", "baseName": "수호의 몸통 하네스"},
+	"gloves": {"label": "장갑", "icon": "[장갑]", "baseName": "수호의 장갑 하네스"},
+	"legs": {"label": "다리", "icon": "[다리]", "baseName": "수호의 다리 하네스"},
+}
+
+## Galmuri11이 그릴 수 없는 이모지 아이콘이 data/harness.json에 남아 있어도
+## UI에는 항상 폰트 지원 텍스트 배지만 노출한다.
+const SAFE_SLOT_ICONS := {
+	"head": "[머리]",
+	"body": "[몸]",
+	"gloves": "[장갑]",
+	"legs": "[다리]",
 }
 
 
@@ -67,6 +76,10 @@ static func grade_color(grade: String) -> Color:
 	return fallback_col
 
 
+static func safe_slot_icon(slot: String) -> String:
+	return str(SAFE_SLOT_ICONS.get(slot, "[장비]"))
+
+
 static func slot_meta(slot: String) -> Dictionary:
 	var gd = game_data()
 	if gd != null and gd.harness is Dictionary:
@@ -74,12 +87,14 @@ static func slot_meta(slot: String) -> Dictionary:
 		var entry: Variant = slots.get(slot)
 		if entry is Dictionary:
 			var entry_dict: Dictionary = entry
-			return entry_dict
+			var safe_entry: Dictionary = entry_dict.duplicate()
+			safe_entry["icon"] = safe_slot_icon(slot)
+			return safe_entry
 	var fallback: Variant = FALLBACK_SLOT_META.get(slot)
 	if fallback is Dictionary:
 		var fallback_dict: Dictionary = fallback
 		return fallback_dict
-	return {"label": slot, "icon": "🛡️", "baseName": "수호의 하네스"}
+	return {"label": slot, "icon": safe_slot_icon(slot), "baseName": "수호의 하네스"}
 
 
 static func slot_label(slot: String) -> String:

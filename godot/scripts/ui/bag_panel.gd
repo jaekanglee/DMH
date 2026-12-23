@@ -28,10 +28,10 @@ const TAB_LABELS := {
 }
 
 const CONSUMABLE_ITEMS := [
-	{"id": "ball", "icon": "🔮", "name": "별빛볼", "desc": "야생 도트몬 포획", "usable": false, "action_label": "전투용"},
-	{"id": "potion", "icon": "🧪", "name": "상처약", "desc": "선두 HP +35 회복"},
-	{"id": "berry", "icon": "🍑", "name": "황금열매", "desc": "선두 HP 완전 회복"},
-	{"id": "scroll", "icon": "🍪", "name": "신뢰의 간식", "desc": "선두 신뢰도 +5"},
+	{"id": "ball", "icon": "[볼]", "name": "별빛볼", "desc": "야생 도트몬 포획", "usable": false, "action_label": "전투용"},
+	{"id": "potion", "icon": "[약]", "name": "상처약", "desc": "선두 HP +35 회복"},
+	{"id": "berry", "icon": "[열매]", "name": "황금열매", "desc": "선두 HP 완전 회복"},
+	{"id": "scroll", "icon": "[간식]", "name": "신뢰의 간식", "desc": "선두 신뢰도 +5"},
 ]
 const BAG_USE_IDS := ["potion", "berry", "scroll"]
 const BALL_HINT := "별빛볼은 야생 전투에서 포획할 때 던져요. 가방에서는 사용할 수 없어요."
@@ -92,7 +92,7 @@ func _build_shell() -> void:
 	title_row.add_theme_constant_override("separation", 8)
 	column.add_child(title_row)
 
-	_title_label = UiKit.make_label("🎒 가방", 14, UiKit.COLOR_TEXT)
+	_title_label = UiKit.make_label("가방", 14, UiKit.COLOR_TEXT)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(_title_label)
 
@@ -156,7 +156,7 @@ func _do_queued_refresh() -> void:
 
 
 func _refresh() -> void:
-	_title_label.text = "🎒 가방 · %dG" % GameState.gold
+	_title_label.text = "가방 · %dG" % GameState.gold
 	var equip_count := GameState.harness_bag.size()
 	for tab_id in TAB_ORDER:
 		if not _tab_buttons.has(tab_id):
@@ -339,7 +339,7 @@ func _make_harness_card(item: Dictionary, bag_idx: int) -> PanelContainer:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 5)
 	col.add_child(top)
-	var icon := UiKit.make_label(str(meta.get("icon", "🛡️")), 16, UiKit.COLOR_TEXT)
+	var icon := UiKit.make_label(str(meta.get("icon", "[장비]")), 16, UiKit.COLOR_TEXT)
 	icon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(icon)
 	top.add_child(UiKit.make_pill("%s · %s" % [grade, slot_text], 9, grade_col, grade_col,
@@ -389,15 +389,15 @@ func _build_misc_tab() -> void:
 	for town_id in GameState.discovered:
 		if bool(GameState.discovered[town_id]):
 			disc_count += 1
-	grid.add_child(_make_misc_card("🗺️", "마을 탐험 증표", "해금 마을 %d / %d" % [disc_count, town_total], UiKit.COLOR_TEXT_MUTED))
-	grid.add_child(_make_misc_card("🏰", "거점 수호 인장", "활성 거점 %d / %d" % [GameState.claimed_base_count(), town_total], UiKit.COLOR_TEXT_MUTED))
-	grid.add_child(_make_misc_card("🪙", "보유 골드", "%dG" % GameState.gold, UiKit.COLOR_GOLD))
+	grid.add_child(_make_misc_card("[탐험]", "마을 탐험 증표", "해금 마을 %d / %d" % [disc_count, town_total], UiKit.COLOR_TEXT_MUTED))
+	grid.add_child(_make_misc_card("[거점]", "거점 수호 인장", "활성 거점 %d / %d" % [GameState.claimed_base_count(), town_total], UiKit.COLOR_TEXT_MUTED))
+	grid.add_child(_make_misc_card("[골드]", "보유 골드", "%dG" % GameState.gold, UiKit.COLOR_GOLD))
 
 	for key in GameState.bag:
 		var key_text := str(key)
 		if KNOWN_BAG_KEYS.has(key_text):
 			continue
-		grid.add_child(_make_misc_card("📦", key_text, "x%d · 기타 아이템" % int(GameState.bag[key]), UiKit.COLOR_TEXT_MUTED))
+		grid.add_child(_make_misc_card("[기타]", key_text, "x%d · 기타 아이템" % int(GameState.bag[key]), UiKit.COLOR_TEXT_MUTED))
 
 	var tip := UiKit.make_label("탐험 증표는 발견한 마을 수, 거점 수호 인장은 확보한 거점 수를 나타냅니다. 별빛볼은 소모품 탭에 있어요.", 9, UiKit.COLOR_TEXT_DIM)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
