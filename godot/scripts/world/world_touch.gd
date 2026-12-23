@@ -10,8 +10,8 @@ const JOY_BASE_R := 34.0
 const JOY_KNOB_R := 14.0
 const JOY_MAX := 40.0
 const JOY_DEADZONE := 0.14
-const SCREEN_W := 640.0
-const SCREEN_H := 360.0
+const ACTION_SIZE := 60.0
+const EDGE_MARGIN := 8.0
 
 
 class Joystick extends Control:
@@ -21,9 +21,16 @@ class Joystick extends Control:
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		position = Vector2(8.0, 360.0 - 8.0 - 150.0)
-		size = Vector2(150.0, 150.0)
-		custom_minimum_size = size
+		# 좌하단 앵커: 와이드 화면(aspect=expand)에서도 화면 왼쪽·아래 끝에 붙는다.
+		anchor_left = 0.0
+		anchor_right = 0.0
+		anchor_top = 1.0
+		anchor_bottom = 1.0
+		offset_left = EDGE_MARGIN
+		offset_right = EDGE_MARGIN + JOY_SIZE
+		offset_top = -(EDGE_MARGIN + JOY_SIZE)
+		offset_bottom = -EDGE_MARGIN
+		custom_minimum_size = Vector2(JOY_SIZE, JOY_SIZE)
 
 	func reset() -> void:
 		_active = false
@@ -111,9 +118,18 @@ func _ready() -> void:
 	_action_button.add_theme_stylebox_override("hover", hover)
 	_action_button.add_theme_stylebox_override("pressed", pressed)
 	_action_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	_action_button.position = Vector2(SCREEN_W - 8.0 - 60.0, SCREEN_H - 8.0 - 60.0)
-	_action_button.size = Vector2(60.0, 60.0)
-	_action_button.custom_minimum_size = Vector2(60.0, 60.0)
+	# 우하단 앵커: 뷰포트 폭이 얼마든 오른쪽·아래 끝에 붙는다.
+	_action_button.anchor_left = 1.0
+	_action_button.anchor_right = 1.0
+	_action_button.anchor_top = 1.0
+	_action_button.anchor_bottom = 1.0
+	_action_button.offset_left = -(EDGE_MARGIN + ACTION_SIZE)
+	_action_button.offset_right = -EDGE_MARGIN
+	_action_button.offset_top = -(EDGE_MARGIN + ACTION_SIZE)
+	_action_button.offset_bottom = -EDGE_MARGIN
+	_action_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_action_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_action_button.custom_minimum_size = Vector2(ACTION_SIZE, ACTION_SIZE)
 	_action_button.pressed.connect(_on_action_pressed)
 	add_child(_action_button)
 

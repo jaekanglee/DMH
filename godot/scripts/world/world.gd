@@ -533,7 +533,44 @@ func _on_bag_harness_selected(bag_idx: int) -> void:
 
 
 func _on_bag_open_equip_requested(slot: String) -> void:
-	_open_slot_equip(0, slot)
+	## 가방 장비 카드의 "부위 장비 화면" 요청.
+	## 파티가 1마리면 그 몬스터로 바로 열고, 2마리 이상이면 누구에게 끼울지 먼저 고르게 한다.
+	if GameState.party.size() <= 1:
+		_open_slot_equip(0, slot)
+		return
+	_open_equip_target_picker(slot)
+
+
+func _open_equip_target_picker(slot: String) -> void:
+	## 장비 장착 대상 선택 오버레이 — 고르면 선택한 몬스터의 SlotEquipPanel을 연다.
+	var shell := _make_overlay_shell()
+	var root: Control = shell["root"]
+	var column: VBoxContainer = shell["column"]
+	root.name = "EquipTargetPicker"
+	var slot_meta: Dictionary = UiKit.slot_meta(slot)
+	var slot_label := str(slot_meta.get("label", slot))
+	_make_title_row(column, "누구에게 끼울까요?")
+	var hint := UiKit.make_label("%s 장비를 장착할 도트몬을 골라 주세요." % slot_label, 9, UiKit.COLOR_TEXT_MUTED)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(hint)
+
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(scroll)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	scroll.add_child(grid)
+
+	for i in range(GameState.party.size()):
+		grid.add_child(_make_party_card(i, "equip", slot))
+
+	_open_overlay(root)
 
 
 func _open_monster_detail(idx: int) -> void:
@@ -625,6 +662,8 @@ func _make_party_card(idx: int, mode: String, slot: String) -> PanelContainer:
 	var dead := hp <= 0
 
 	var card := PanelContainer.new()
+	card.name = "PartyCard%d" % idx
+	card.set_meta("party_idx", idx)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = Vector2(0, 62)
 	var normal := UiKit.style_box(UiKit.COLOR_BORDER_SOFT, 1, 12, UiKit.COLOR_CARD_BG, 8, 5)
