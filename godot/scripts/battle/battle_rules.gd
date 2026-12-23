@@ -10,6 +10,10 @@ extends RefCounted
 
 const SLOT_ORDER: Array[String] = ["head", "body", "gloves", "legs"]
 const STAB_MULT := 1.18
+## AV(행동치) 턴 큐 — 유닛마다 av = AV_BASE / spd, 가장 작은 유닛이 먼저 행동한다.
+## 선택 시 생존 유닛 전원의 av에서 min_av를 빼고, 행동이 끝난 유닛만 av를 초기값으로 되돌린다.
+const AV_BASE := 10000.0
+const AV_EPS := 1e-6
 const ULT_EXTRA_MULT := 1.35
 const NORMAL_SKILL_MULT := 0.42
 const FALLBACK_IV := {"hp": 10, "atk": 10, "def": 10}
@@ -655,6 +659,160 @@ static func side_slot_pos(side: String, idx: int, count: int) -> Vector2:
 		_:
 			ys = [32, 46, 60, 74, 86]
 	return Vector2(float(xs[idx % 5]), float(ys[idx % ys.size()]))
+
+
+# ---- AV(행동치) 개별 턴 큐 ----
+
+static func av_speed(mon: Dictionary) -> float:
+	## AV 계산에 쓰는 속도(0 이하 방지).
+	return maxf(1.0, float(mon.get("spd", 10)))
+
+
+static func initial_av(mon: Dictionary) -> float:
+	## 전투 시작·행동 종료 시 되돌아가는 기본 행동치.
+	return AV_BASE / av_speed(mon)
+
+
+static func is_unit_alive(unit: Dictionary) -> bool:
+	## 사망(hp <= 0) 유닛은 AV 큐·미리보기에서 즉시 빠진다.
+	var mon_v: Variant = unit.get("mon")
+	if typeof(mon_v) != TYPE_DICTIONARY:
+		return false
+	return int((mon_v as Dictionary).get("hp", 0)) > 0
+
+
+static func _av_candidate(av: float, spd: float, tie_roll: float, order: int) -> Dictionary:
+	return {"av": av, "spd": spd, "roll": tie_roll, "order": order}
+
+
+static func _av_comes_before(a: Dictionary, b: Dictionary) -> bool:
+	## 공정 동점 처리(아군 우선 편향 없음): ① av 오름차순(1e-6 오차 허용)
+	## ② 기본 spd 내림차순 ③ tie_roll 오름차순 ④ 입력 순서.
+	var da := float(a.get("av", 0.0))
+	var db := float(b.get("av", 0.0))
+	if absf(da - db) > AV_EPS:
+		return da < db
+	var sa := float(a.get("spd", 0.0))
+	var sb := float(b.get("spd", 0.0))
+	if absf(sa - sb) > AV_EPS:
+		return sa > sb
+	var ra := float(a.get("roll", 0.5))
+	var rb := float(b.get("roll", 0.5))
+	if absf(ra - rb) > AV_EPS:
+		return ra < rb
+	return int(a.get("order", 0)) < int(b.get("order", 0))
+
+
+static func _pick_earliest(candidates: Array) -> Dictionary:
+	var best: Dictionary = {}
+	for c_v in candidates:
+		var c: Dictionary = c_v
+		if best.is_empty() or _av_comes_before(c, best):
+			best = c
+	return best
+
+
+static func peek_next_unit(units: Array) -> Dictionary:
+	## 생존 유닛 중 다음에 행동할 유닛(av 차감 전). 없으면 빈 Dictionary.
+	## units의 각 원소는 { "mon": Dictionary, "av": float, "tie_roll": float } 형태.
+	var cands: Array = []
+	var order := 0
+	for u_v in units:
+		var idx := order
+		order += 1
+		if typeof(u_v) != TYPE_DICTIONARY:
+			continue
+		var u: Dictionary = u_v
+		if not is_unit_alive(u):
+			continue
+		var mon: Dictionary = u.get("mon", {})
+		cands.append(_av_candidate(float(u.get("av", 0.0)), av_speed(mon), float(u.get("tie_roll", 0.5)), idx))
+	var best := _pick_earliest(cands)
+	if best.is_empty():
+		return {}
+	return units[int(best["order"])]
+
+
+static func advance_av_queue(units: Array) -> Dictionary:
+	## 다음 행동 유닛을 선택하고 그 유닛의 av(min_av)만큼 모든 생존 유닛의 av를 차감한다.
+	## 선택된 유닛의 av 재설정은 행동이 끝난 뒤 reset_unit_av()로 한다(턴 밀기/당기기 훅을 위해 분리).
+	## 반환: 선택된 유닛 Dictionary(없으면 {}).
+	var next := peek_next_unit(units)
+	if next.is_empty():
+		return {}
+	var min_av := float(next.get("av", 0.0))
+	if min_av > 0.0:
+		for u_v in units:
+			if typeof(u_v) != TYPE_DICTIONARY:
+				continue
+			var u: Dictionary = u_v
+			if is_unit_alive(u):
+				u["av"] = maxf(0.0, float(u.get("av", 0.0)) - min_av)
+	return next
+
+
+static func reset_unit_av(unit: Dictionary, spd_mult: float = 1.0) -> float:
+	## 행동이 끝난 유닛의 av를 AV_BASE / spd로 재설정한다(spd_mult는 추후 속도 버프 훅).
+	var mon_v: Variant = unit.get("mon")
+	var mon: Dictionary = mon_v if typeof(mon_v) == TYPE_DICTIONARY else {}
+	var spd := av_speed(mon) * maxf(0.01, spd_mult)
+	var av := AV_BASE / spd
+	unit["av"] = av
+	return av
+
+
+static func shift_unit_av(unit: Dictionary, delta_av: float) -> float:
+	## 턴 밀기(양수 av 증가)/당기기(음수 av 감소) 훅. 0 미만으로는 내려가지 않는다.
+	var av := maxf(0.0, float(unit.get("av", 0.0)) + delta_av)
+	unit["av"] = av
+	return av
+
+
+static func preview_turn_order(units: Array, count: int = 6) -> Array:
+	## 실제 AV 시뮬레이션으로 다음 count턴의 행동 순서를 계산한다(실제 유닛의 av는 변경하지 않음).
+	## 빠른 유닛이 연속으로 두 번 나오는 경우도 그대로 재현된다.
+	var sim: Array = []
+	var order := 0
+	for u_v in units:
+		var idx := order
+		order += 1
+		if typeof(u_v) != TYPE_DICTIONARY:
+			continue
+		var u: Dictionary = u_v
+		if not is_unit_alive(u):
+			continue
+		var mon: Dictionary = u.get("mon", {})
+		sim.append({
+			"av": float(u.get("av", 0.0)),
+			"spd": av_speed(mon),
+			"roll": float(u.get("tie_roll", 0.5)),
+			"order": idx,
+			"unit": u,
+		})
+	var out: Array = []
+	var steps := maxi(0, count)
+	var guard := 0
+	var guard_max := steps * maxi(1, sim.size()) + 16
+	while out.size() < steps and not sim.is_empty() and guard < guard_max:
+		guard += 1
+		var best := _pick_earliest(sim)
+		if best.is_empty():
+			break
+		var min_av := float(best["av"])
+		for c_v in sim:
+			var c: Dictionary = c_v
+			c["av"] = maxf(0.0, float(c["av"]) - min_av)
+		best["av"] = AV_BASE / maxf(1.0, float(best["spd"]))
+		out.append(best["unit"])
+	return out
+
+
+# ---- 스킬 쿨다운 ----
+
+static func tick_cooldowns(cds: Dictionary) -> void:
+	## 유닛의 자기 턴 시작 시 쿨다운을 1씩 감소(0 미만 불가).
+	for k in cds.keys():
+		cds[k] = maxi(0, int(cds[k]) - 1)
 
 
 # ---- 디펜스 확률 드롭 ----
