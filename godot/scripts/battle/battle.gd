@@ -3,11 +3,14 @@ extends Control
 ## fireFusionUltimate · tryCatch · winWildBattle · checkBattleOutcome 이식.
 ##
 ## 흐름:
-##   deploy(출현 적 확인·최대 5마리 출전 편성·도망) → combat(아군 순서대로 1회 행동 →
-##   적군 한 마리씩 0.45초 간격 반격 → 적군 턴 종료 시 스킬 쿨타임 1턴 감소) ↔ ult_select
-##   → msg(승리/패배 메시지) → battle_finished(result) 로 Main에 알림.
+##   deploy(출현 적 확인·최대 5마리 출전 편성·도망) → combat(AV(행동치) 개별 턴제:
+##   av = 10000/spd가 가장 작은 유닛 1마리가 행동 → 행동이 끝나면 av 재설정 후 다음 1위로 즉시 넘어감.
+##   차례가 아군이면 플레이어가 그 아군으로 스킬/궁극기/볼/도망을 선택, 적군이면 0.42초 뒤 그 적 1마리만 공격)
+##   ↔ ult_select → msg(승리/패배 메시지) → battle_finished(result) 로 Main에 알림.
 ##   · 피해식: BattleRules.do_side_dmg (STAB ×1.18 · 상성 · 0.9~1.1 변동)
-##   · 스킬 턴 쿨타임 0~3 + 왼쪽→오른쪽 채워지는 원소색 게이지
+##   · 스킬 턴 쿨타임 0~3(자기 턴 시작 때 1 감소) + 왼쪽→오른쪽 채워지는 원소색 게이지
+##   · 상단 턴 순서 바: 실제 AV 시뮬레이션으로 다음 6턴 미리보기
+##   · 현재 턴 유닛 강조: 이중 발광 링 + 머리 위 ▼ 화살표 + 비활성 유닛 차분한 톤
 ##   · 파티 게이지(0~100): 단일 +13 · 범위 +18 · 피격 +8 → 100%에서 합동 궁극기
 ##   · 별빛볼 포획(체력 비례 성공률) · 1x/2x 배속 · 도망
 ##   · 승리 보상: EXP Σ(lv×14) · 골드 Σ(lv×24) · 생존 아군 신뢰도 +1 · 레벨업 재계산
@@ -25,8 +28,8 @@ const STAGE_Y_SCALE := 2.3
 const STAGE_Y_OFFSET := 4.0
 const UNIT_SCALE := 0.625
 const ENEMY_FIRST_DELAY := 0.42
-const ENEMY_TURN_GAP := 0.45
 const ENEMY_ATTACK_POWER := 18.0
+const TURN_PREVIEW_COUNT := 6
 const CATCH_BASE := 0.36
 const CATCH_HP_BONUS := 0.56
 const CATCH_MAX := 0.95
@@ -46,9 +49,12 @@ var enemies: Array[Dictionary] = []
 var allies: Array[Dictionary] = []
 var picked_idxs: Array[int] = []
 var selected_ally: int = 0
-var ally_acted: Dictionary = {}
-var enemy_queue: Array[int] = []
 var enemy_timer: float = 0.0
+## AV 턴 큐의 현재 행동자. current_side는 "ally" | "enemy", current_idx는 해당 진영 배열 인덱스.
+var current_unit: Dictionary = {}
+var current_side: String = ""
+var current_idx: int = -1
+## UI 편의용: 현재 행동자가 아군이면 "player", 적군이면 "enemy".
 var turn_side: String = "player"
 var party_gauge: float = 0.0
 var ult_picked: Array[int] = []
@@ -66,6 +72,7 @@ var _gauge_label: Label = null
 var _gauge_bar: ProgressBar = null
 var _toast_panel: Control = null
 var _toast_tween: Tween = null
+var _timeline: Control = null
 
 
 func _ready() -> void:
@@ -178,7 +185,7 @@ func _start_wild_battle() -> void:
 			GameState.dex["seen"] = {}
 		GameState.dex["seen"][str(sp_id)] = true
 		var pos := _stage_pos("enemy", i, count)
-		enemies.append({"mon": em, "x": pos.x, "y": pos.y, "view": null})
+		enemies.append({"mon": em, "x": pos.x, "y": pos.y, "view": null, "side": "enemy", "idx": i, "av": 0.0, "tie_roll": 0.0})
 
 	# 살아 있는 파티 인덱스 (최대 5마리 기본 출전)
 	var alive_idxs: Array[int] = []
@@ -237,15 +244,29 @@ func _begin_combat_phase() -> void:
 		v.position = pos
 		v.ally = true
 		v.setup(m, UNIT_SCALE, -1, true)
-		allies.append({"mon": m, "partyIdx": p_idx, "x": pos.x, "y": pos.y, "cds": cds, "view": v})
-	selected_ally = 0
-	turn_side = "player"
-	ally_acted.clear()
-	enemy_queue.clear()
+		allies.append({"mon": m, "partyIdx": p_idx, "x": pos.x, "y": pos.y, "cds": cds, "view": v, "side": "ally", "idx": i, "av": 0.0, "tie_roll": 0.0})
+	# 전투 시작: 생존 유닛 전원의 초기 av = AV_BASE / spd, 공정 동점 처리용 tie_roll 부여
+	for u_v in _all_units():
+		var u: Dictionary = u_v
+		u["av"] = BattleRules.initial_av(u["mon"])
+		u["tie_roll"] = randf()
+	selected_ally = -1
+	current_unit = {}
+	current_side = ""
+	current_idx = -1
 	enemy_timer = 0.0
 	phase = "combat"
-	_update_selection_rings()
-	_refresh_ui()
+	_begin_next_turn()
+
+
+func _all_units() -> Array:
+	## AV 큐에 참여하는 모든 유닛(아군 + 적군) 래퍼 Dictionary 목록.
+	var out: Array = []
+	for a in allies:
+		out.append(a)
+	for e in enemies:
+		out.append(e)
+	return out
 
 
 func _ally_skill_ids(mon: Dictionary) -> Array:
@@ -257,38 +278,101 @@ func _ally_skill_ids(mon: Dictionary) -> Array:
 	return out
 
 
-func _update_selection_rings() -> void:
+func _apply_turn_indicators() -> void:
+	## 현재 턴 유닛만 발밑 링·머리 위 ▼ 화살표로 강조하고 나머지는 차분한 톤으로 낮춘다.
+	var live_phase := (phase == "combat" or phase == "ult_select") and not finished
+	var active_ally := live_phase and current_side == "ally"
+	var active_enemy := live_phase and current_side == "enemy"
 	for i in range(allies.size()):
 		var a: Dictionary = allies[i]
 		var v = a.get("view")
-		if v != null and is_instance_valid(v):
-			v.set_selected(i == selected_ally and turn_side == "player" and int(a["mon"].get("hp", 0)) > 0)
+		if v == null or not is_instance_valid(v):
+			continue
+		var alive := int(a["mon"].get("hp", 0)) > 0
+		if not alive:
+			v.set_turn_indicator("none")
+			v.set_dimmed(true)
+		elif active_ally and i == current_idx:
+			v.set_turn_indicator("ally")
+			v.set_dimmed(false)
+		else:
+			v.set_turn_indicator("none")
+			v.set_dimmed(live_phase)
+	for i in range(enemies.size()):
+		var e: Dictionary = enemies[i]
+		var v = e.get("view")
+		if v == null or not is_instance_valid(v):
+			continue
+		var alive := int(e["mon"].get("hp", 0)) > 0
+		if not alive:
+			v.set_turn_indicator("none")
+			v.set_dimmed(true)
+		elif active_enemy and i == current_idx:
+			v.set_turn_indicator("enemy")
+			v.set_dimmed(false)
+		else:
+			v.set_turn_indicator("none")
+			v.set_dimmed(live_phase)
 
 
-# ---- 턴 진행 ----
+# ---- 턴 진행 (AV 개별 턴 큐) ----
 
 func _select_ally(idx: int) -> void:
-	if phase != "combat" or turn_side != "player":
+	## 현재 턴인 아군만 행동할 수 있다 — 다른 아군을 눌러 턴을 건너뛰는 동작은 무시.
+	if phase != "combat" or turn_side != "player" or current_side != "ally":
 		return
-	if idx < 0 or idx >= allies.size():
-		return
-	if int(allies[idx]["mon"].get("hp", 0)) <= 0:
+	if idx != current_idx or idx < 0 or idx >= allies.size():
 		return
 	selected_ally = idx
-	_update_selection_rings()
 	_refresh_ui()
+
+
+func _begin_next_turn() -> void:
+	## AV가 가장 작은 생존 유닛 1마리를 현재 행동자로 잡고, 아군이면 입력 대기·적군이면 타이머 대기.
+	if finished or phase != "combat":
+		return
+	var picked := BattleRules.advance_av_queue(_all_units())
+	if picked.is_empty():
+		current_unit = {}
+		current_side = ""
+		current_idx = -1
+		return
+	current_unit = picked
+	current_side = str(picked.get("side", "ally"))
+	current_idx = int(picked.get("idx", -1))
+	enemy_timer = 0.0
+	if current_side == "ally":
+		turn_side = "player"
+		selected_ally = current_idx
+		var cds_v: Variant = picked.get("cds")
+		if typeof(cds_v) == TYPE_DICTIONARY:
+			BattleRules.tick_cooldowns(cds_v)
+	else:
+		turn_side = "enemy"
+		selected_ally = -1
+		enemy_timer = ENEMY_FIRST_DELAY
+	_refresh_ui()
+
+
+func _finish_unit_turn(unit: Dictionary) -> void:
+	## 행동이 끝난 유닛만 av를 AV_BASE / spd로 되돌리고 다음 AV 1위에게 즉시 넘어간다.
+	BattleRules.reset_unit_av(unit)
+	current_unit = {}
+	current_idx = -1
+	_begin_next_turn()
 
 
 func _trigger_ally_skill(sk_id: String) -> void:
 	## index.html triggerAllySkill(): 단일은 첫 생존 적, 범위는 모든 생존 적.
-	if phase != "combat" or turn_side != "player" or finished:
+	## 현재 턴인 아군(current_idx)만 행동할 수 있다.
+	if phase != "combat" or turn_side != "player" or current_side != "ally" or finished:
 		return
-	var idx := selected_ally
+	var idx := current_idx
 	if idx < 0 or idx >= allies.size():
 		return
 	var u: Dictionary = allies[idx]
 	var mon: Dictionary = u["mon"]
-	if int(mon.get("hp", 0)) <= 0 or ally_acted.has(idx):
+	if int(mon.get("hp", 0)) <= 0:
 		return
 	if int(u["cds"].get(sk_id, 0)) > 0:
 		return
@@ -345,34 +429,7 @@ func _trigger_ally_skill(sk_id: String) -> void:
 	_check_battle_outcome()
 	if finished:
 		return
-	_advance_turn_after_ally_action(idx)
-
-
-func _advance_turn_after_ally_action(acted_idx: int) -> void:
-	## index.html advanceTurnAfterAllyAction(): 남은 아군이 있으면 다음 아군,
-	## 없으면 적군 턴(생존 적이 0.45초 간격으로 한 마리씩 무작위 아군 공격).
-	if finished:
-		return
-	ally_acted[acted_idx] = true
-	var next_idx := -1
-	for i in range(allies.size()):
-		if int(allies[i]["mon"].get("hp", 0)) > 0 and not ally_acted.has(i):
-			next_idx = i
-			break
-	if next_idx >= 0:
-		selected_ally = next_idx
-		turn_side = "player"
-		_update_selection_rings()
-		_refresh_ui()
-		return
-	turn_side = "enemy"
-	enemy_queue.clear()
-	for i in range(enemies.size()):
-		if int(enemies[i]["mon"].get("hp", 0)) > 0:
-			enemy_queue.append(i)
-	enemy_timer = ENEMY_FIRST_DELAY
-	_update_selection_rings()
-	_refresh_ui()
+	_finish_unit_turn(u)
 
 
 func _process(delta: float) -> void:
@@ -384,62 +441,49 @@ func _process(delta: float) -> void:
 			_stage.position = Vector2.ZERO
 	if phase != "combat" or finished:
 		return
-	var dt := delta * float(speed)
-	if turn_side != "enemy":
+	if turn_side != "enemy" or current_side != "enemy":
 		return
-	enemy_timer -= dt
+	enemy_timer -= delta * float(speed)
 	if enemy_timer > 0.0:
+		return
+	var actor: Dictionary = {}
+	if current_idx >= 0 and current_idx < enemies.size():
+		actor = enemies[current_idx]
+	if actor.is_empty() or int(actor["mon"].get("hp", 0)) <= 0:
+		## 행동자가 그사이 쓰러졌면(포획 등) 건너뛰고 다음 턴으로.
+		_begin_next_turn()
 		return
 	var living_idx: Array[int] = []
 	for i in range(allies.size()):
 		if int(allies[i]["mon"].get("hp", 0)) > 0:
 			living_idx.append(i)
-	if not enemy_queue.is_empty() and not living_idx.is_empty():
-		var e_idx: int = enemy_queue.pop_front()
-		var e: Dictionary = enemies[e_idx]
-		if int(e["mon"].get("hp", 0)) > 0:
-			var ev = e.get("view")
-			if ev != null and is_instance_valid(ev):
-				ev.lunge(Vector2(-20.0, 0.0), 0.1 / float(speed))
-			var target: Dictionary = allies[living_idx[randi() % living_idx.size()]]
-			var e_sp: Dictionary = GameData.get_species(int(e["mon"].get("speciesId", 1)))
-			var el := str(e_sp.get("el", "neutral"))
-			var res := BattleRules.do_side_dmg(e["mon"], target["mon"], ENEMY_ATTACK_POWER, el)
-			var dmg: int = int(res["dmg"])
-			target["mon"]["hp"] = maxi(0, int(target["mon"].get("hp", 0)) - dmg)
-			var tv = target.get("view")
-			if tv != null and is_instance_valid(tv):
-				tv.flash(0.18 / float(speed))
-				tv.refresh_hp()
-				if int(target["mon"].get("hp", 0)) <= 0:
-					tv.visible = false
-			party_gauge = minf(_gauge_max(), party_gauge + _gauge_gain("hit"))
-			_proj_fx(Vector2(e["x"], e["y"]), Vector2(target["x"], target["y"]), Color("#ff7b7b"), 0.24 / float(speed))
-			_popup(Vector2(target["x"], target["y"] - 22.0), str(dmg), Color("#ff9b9b"), 0.65, 13)
-			_shake = maxf(_shake, 1.6)
-			_check_battle_outcome()
-			if finished:
-				return
-			enemy_timer = ENEMY_TURN_GAP
-			_refresh_ui()
-		else:
-			enemy_timer = 0.0
-	else:
-		# 적군 턴 종료 → 아군 스킬 턴 쿨타임 1턴 감소 → 아군 턴 시작
-		for a in allies:
-			var cds: Dictionary = a["cds"]
-			for k in cds.keys():
-				if int(cds[k]) > 0:
-					cds[k] = maxi(0, int(cds[k]) - 1)
-		ally_acted.clear()
-		turn_side = "player"
-		selected_ally = 0
-		for i in range(allies.size()):
-			if int(allies[i]["mon"].get("hp", 0)) > 0:
-				selected_ally = i
-				break
-		_update_selection_rings()
-		_refresh_ui()
+	if living_idx.is_empty():
+		_check_battle_outcome()
+		return
+	var ev = actor.get("view")
+	if ev != null and is_instance_valid(ev):
+		ev.lunge(Vector2(-20.0, 0.0), 0.1 / float(speed))
+	var target: Dictionary = allies[living_idx[randi() % living_idx.size()]]
+	var e_sp: Dictionary = GameData.get_species(int(actor["mon"].get("speciesId", 1)))
+	var el := str(e_sp.get("el", "neutral"))
+	var res := BattleRules.do_side_dmg(actor["mon"], target["mon"], ENEMY_ATTACK_POWER, el)
+	var dmg: int = int(res["dmg"])
+	target["mon"]["hp"] = maxi(0, int(target["mon"].get("hp", 0)) - dmg)
+	var tv = target.get("view")
+	if tv != null and is_instance_valid(tv):
+		tv.flash(0.18 / float(speed))
+		tv.refresh_hp()
+		if int(target["mon"].get("hp", 0)) <= 0:
+			tv.visible = false
+			tv.set_turn_indicator("none")
+	party_gauge = minf(_gauge_max(), party_gauge + _gauge_gain("hit"))
+	_proj_fx(Vector2(actor["x"], actor["y"]), Vector2(target["x"], target["y"]), Color("#ff7b7b"), 0.24 / float(speed))
+	_popup(Vector2(target["x"], target["y"] - 22.0), str(dmg), Color("#ff9b9b"), 0.65, 13)
+	_shake = maxf(_shake, 1.6)
+	_check_battle_outcome()
+	if finished:
+		return
+	_finish_unit_turn(actor)
 
 
 # ---- 승리 / 패배 / 도망 ----
@@ -577,6 +621,7 @@ func _try_catch() -> void:
 		var tv = target.get("view")
 		if tv != null and is_instance_valid(tv):
 			tv.visible = false
+			tv.set_turn_indicator("none")
 			tv.refresh_hp()
 		GameState.save_game()
 		_toast("%s 테이밍 성공! (덱 %d마리)" % [str(tmon.get("name", "몬스터")), GameState.party.size()])
@@ -697,9 +742,11 @@ func _clear_ui() -> void:
 	UiKit.clear_children(_ui_root)
 	_gauge_label = null
 	_gauge_bar = null
+	_timeline = null
 
 
 func _refresh_ui() -> void:
+	_apply_turn_indicators()
 	_clear_ui()
 	match phase:
 		"deploy":
@@ -937,6 +984,9 @@ func _sprite_rect(species_id: int, px: float) -> TextureRect:
 
 
 func _build_combat_ui() -> void:
+	# 상단 중앙: 다음 6턴 순서 타임라인 바(AV 시뮬레이션)
+	_build_turn_timeline()
+
 	# 좌상단 상태 칩
 	var living_e := 0
 	for e in enemies:
@@ -944,6 +994,7 @@ func _build_combat_ui() -> void:
 			living_e += 1
 	var chip := _make_skin_panel(UiKit.COLOR_BORDER_FAINT, Color(0.063, 0.086, 0.11, 0.72))
 	chip.position = Vector2(8.0, 6.0)
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var chip_label := UiKit.make_label("야생 전투 · 적 %d마리 생존" % living_e, 10, UiKit.COLOR_TEXT)
 	chip.add_child(chip_label)
 	_ui_root.add_child(chip)
@@ -1012,6 +1063,55 @@ func _build_combat_ui() -> void:
 			skill_row.add_child(_make_skill_button(str(sk_id), sel))
 
 
+func _build_turn_timeline() -> void:
+	## 상단 중앙 컴팩트 턴 순서 바 — preview_turn_order()의 실제 AV 시뮬레이션 결과 6칸.
+	## 맨 앞 칸이 현재 턴(더 크고 밝은 골드 테두리), 아군은 시안·적군은 레드 테두리.
+	var order := BattleRules.preview_turn_order(_all_units(), TURN_PREVIEW_COUNT)
+	if order.is_empty():
+		return
+	var center := CenterContainer.new()
+	center.name = "TurnTimeline"
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.anchor_left = 0.0
+	center.anchor_right = 1.0
+	center.anchor_top = 0.0
+	center.anchor_bottom = 0.0
+	center.offset_top = 4.0
+	center.offset_bottom = 54.0
+	_ui_root.add_child(center)
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_SOFT, 1, 12, Color(0.063, 0.086, 0.11, 0.84), 10, 4))
+	center.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(row)
+	for k in range(order.size()):
+		var u: Dictionary = order[k]
+		row.add_child(_make_timeline_slot(u, k == 0, k))
+	_timeline = center
+
+
+func _make_timeline_slot(u: Dictionary, is_current: bool, slot_idx: int) -> PanelContainer:
+	var mon: Dictionary = u.get("mon", {})
+	var sid := int(mon.get("speciesId", 1))
+	var is_ally := str(u.get("side", "ally")) == "ally"
+	var side_col: Color = Color("#38bdf8") if is_ally else Color("#f87171")
+	var border: Color = Color("#facc15") if is_current else side_col
+	var bg_alpha := 0.38 if is_current else 0.16
+	var bg := Color(side_col.r, side_col.g, side_col.b, bg_alpha)
+	var px := 36.0 if is_current else 26.0
+	var slot := PanelContainer.new()
+	slot.name = "TimelineSlot%d" % slot_idx
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.custom_minimum_size = Vector2(px, px)
+	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slot.add_theme_stylebox_override("panel", UiKit.style_box(border, 3 if is_current else 2, 8 if is_current else 6, bg, 3, 2))
+	slot.add_child(_sprite_rect(sid, px - 8.0))
+	return slot
+
+
 func _make_ally_card(i: int) -> PanelContainer:
 	var a: Dictionary = allies[i]
 	var mon: Dictionary = a["mon"]
@@ -1019,14 +1119,20 @@ func _make_ally_card(i: int) -> PanelContainer:
 	var sp: Dictionary = GameData.get_species(sid)
 	var el_id := str(sp.get("el", "neutral"))
 	var dead: bool = int(mon.get("hp", 0)) <= 0
-	var is_sel: bool = i == selected_ally and not dead
+	var is_turn: bool = not dead and current_side == "ally" and i == current_idx and (phase == "combat" or phase == "ult_select")
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = Vector2(0, 44)
-	var border: Color = UiKit.COLOR_GOLD if is_sel else (UiKit.COLOR_BORDER_FAINT if dead else UiKit.COLOR_BORDER_SOFT)
-	var bg: Color = Color(0.98, 0.8, 0.08, 0.18) if is_sel else UiKit.COLOR_CARD_BG
-	var normal := UiKit.style_box(border, 2 if is_sel else 1, 9, bg, 5, 3)
+	var border: Color = UiKit.COLOR_GOLD if is_turn else (UiKit.COLOR_BORDER_FAINT if dead else UiKit.COLOR_BORDER_SOFT)
+	var bg: Color = Color(0.98, 0.8, 0.08, 0.30) if is_turn else UiKit.COLOR_CARD_BG
+	var normal := UiKit.style_box(border, 3 if is_turn else 1, 9, bg, 5, 3)
+	if is_turn:
+		normal.shadow_color = Color(0.98, 0.8, 0.08, 0.35)
+		normal.shadow_size = 4
 	card.add_theme_stylebox_override("panel", normal)
+	if not is_turn:
+		## 현재 턴이 아닌 카드는 차분한 톤으로 낮춰 현재 턴 카드와 대비.
+		card.modulate = Color(0.64, 0.68, 0.76, 0.8 if dead else 0.92)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 1)
@@ -1036,8 +1142,8 @@ func _make_ally_card(i: int) -> PanelContainer:
 	top.add_theme_constant_override("separation", 3)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(top)
-	var name_label := UiKit.make_label("%s Lv.%d" % [str(mon.get("name", "?")), int(mon.get("level", 1))], 9,
-		UiKit.COLOR_TEXT_DIM if dead else UiKit.COLOR_TEXT)
+	var name_label := UiKit.make_label("%s%s Lv.%d" % ["▶ " if is_turn else "", str(mon.get("name", "?")), int(mon.get("level", 1))], 9,
+		UiKit.COLOR_GOLD_SOFT if is_turn else (UiKit.COLOR_TEXT_DIM if dead else UiKit.COLOR_TEXT))
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1053,8 +1159,8 @@ func _make_ally_card(i: int) -> PanelContainer:
 	v.add_child(UiKit.make_bar(float(hp), float(max_hp), bar_col, 4.0))
 
 	UiKit.ignore_mouse_recursive(card)
-	if not dead:
-		var hover := UiKit.style_box(UiKit.COLOR_CYAN, 2, 9, UiKit.COLOR_CARD_BG_HOVER, 5, 3)
+	if is_turn:
+		var hover := UiKit.style_box(UiKit.COLOR_GOLD_SOFT, 3, 9, Color(0.98, 0.8, 0.08, 0.38), 5, 3)
 		UiKit.set_hover_style(card, normal, hover)
 		var bound_i := i
 		UiKit.attach_click(card, func() -> void: _select_ally(bound_i))

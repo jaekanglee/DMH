@@ -1,6 +1,11 @@
 extends Node2D
 ## 전투·디펜스 공용 몬스터 표시 노드 — 종족 스프라이트 + HarnessRig + 그림자 + HP바 + 선택 링.
 ##
+## 전투(battle.gd)에서는 set_turn_indicator("ally" | "enemy")로 현재 턴 유닛을 강조한다:
+## 발밑 이중 발광 링(외곽 소프트 글로우 + 선명한 내측 링, 펄스) + 머리 위 황금 ▼ 화살표(바운스).
+## set_dimmed(true)는 비활성 유닛을 차분한 톤으로 낮춰 현재 턴과 대비한다(flash 후에도 톤 복귀).
+## 디펜스(defense.gd)는 turn_indicator를 쓰지 않으므로("none") 기존 모습 그대로다.
+##
 ## 원점은 유닛의 발밑 중앙. 좌우 반전은 facing(-1)을 주면
 ## 내부 Visual 노드의 scale.x를 뒤집어 스프라이트·하네스 앵커가 함께 반전된다(HarnessRig 규약).
 ## 필드(디펜스)에서는 부모 Field의 스케일이 그대로 적용되므로 모델·수치는 논리 단위다.
@@ -21,6 +26,8 @@ var shadow_size := Vector2(16.0, 5.0)
 var shadow_y := 24.0
 var ring_size := Vector2(17.0, 6.0)
 var selected := false
+var turn_indicator: String = "none"  # "none" | "ally" | "enemy"
+var dimmed := false
 
 var _visual: Node2D = null
 var _sprite: Sprite2D = null
@@ -29,6 +36,10 @@ var _hp_back: ColorRect = null
 var _hp_fill: ColorRect = null
 var _flash_tween: Tween = null
 var _move_tween: Tween = null
+var _tone: Color = Color.WHITE
+var _pulse_t: float = 0.0
+var _flashing: bool = false
+const DIM_TONE := Color(0.72, 0.75, 0.83, 1.0)
 
 
 func setup(p_mon: Dictionary, p_scale: float, p_facing: int, p_show_hp: bool = true) -> void:
@@ -47,6 +58,7 @@ func _build_if_needed() -> void:
 	_visual = Node2D.new()
 	_visual.name = "Visual"
 	_visual.scale = Vector2(float(facing) * sprite_scale, sprite_scale)
+	_visual.modulate = _tone
 	add_child(_visual)
 
 	_sprite = Sprite2D.new()
@@ -74,7 +86,7 @@ func _build_if_needed() -> void:
 func refresh() -> void:
 	if _visual == null:
 		return
-	_visual.scale = Vector2(float(facing) * sprite_scale, sprite_scale)
+	_apply_visual_scale()
 	var sid := int(mon.get("speciesId", 1))
 	var path := SPRITE_DIR + "m%d.png" % sid
 	if ResourceLoader.exists(path) and _sprite != null:
@@ -122,14 +134,63 @@ func set_selected(on: bool) -> void:
 	queue_redraw()
 
 
+func set_turn_indicator(state: String) -> void:
+	## "none" | "ally"(황금 링·화살표) | "enemy"(코랄/레드 링·화살표).
+	if state != "ally" and state != "enemy":
+		state = "none"
+	if turn_indicator == state:
+		return
+	turn_indicator = state
+	if state == "none":
+		_pulse_t = 0.0
+	_apply_visual_scale()
+	queue_redraw()
+
+
+func set_dimmed(on: bool) -> void:
+	## 비활성 유닛을 차분한 톤으로 낮춘다. 피격 flash 중이면 flash가 끝날 때 현재 톤으로 복귀한다.
+	if dimmed == on:
+		return
+	dimmed = on
+	_tone = DIM_TONE if on else Color.WHITE
+	if _visual != null and not _flashing:
+		_visual.modulate = _tone
+	_apply_visual_scale()
+	queue_redraw()
+
+
+func _apply_visual_scale() -> void:
+	if _visual == null:
+		return
+	var k := 1.0
+	if turn_indicator != "none":
+		k = 1.08  # 현재 턴 유닛은 살짝 크게
+	elif dimmed:
+		k = 0.95  # 비활성 유닛은 살짝 작게
+	_visual.scale = Vector2(float(facing) * sprite_scale * k, sprite_scale * k)
+
+
+func _process(delta: float) -> void:
+	if turn_indicator == "none":
+		return
+	_pulse_t += delta
+	queue_redraw()
+
+
 func flash(duration: float = 0.2) -> void:
 	if _visual == null:
 		return
 	if _flash_tween != null and _flash_tween.is_valid():
 		_flash_tween.kill()
+	_flashing = true
 	_visual.modulate = Color(2.4, 2.4, 2.4, 1.0)
 	_flash_tween = create_tween()
-	_flash_tween.tween_property(_visual, "modulate", Color.WHITE, maxf(0.05, duration))
+	_flash_tween.tween_property(_visual, "modulate", _tone, maxf(0.05, duration))
+	_flash_tween.tween_callback(func() -> void:
+		_flashing = false
+		if _visual != null:
+			## flash 도중 톤이 바뀌었을 수 있으니 현재 강조 톤으로 복귀.
+			_visual.modulate = _tone)
 
 
 func lunge(offset: Vector2, duration: float = 0.12) -> void:
@@ -169,6 +230,26 @@ func _draw() -> void:
 	# 그림자 (원점 아래 shadow_y)
 	draw_set_transform(Vector2(0.0, shadow_y), 0.0, Vector2.ONE)
 	draw_colored_polygon(_ellipse_points(shadow_size, 24), Color(0.0, 0.0, 0.0, 0.28))
-	if selected:
+	if turn_indicator != "none":
+		# 현재 턴 강조: 바닥 발광 + 이중 발광 링(외곽 소프트 글로우 + 굵고 선명한 내측 링, 부드러운 펄스)
+		var pulse := 0.5 + 0.5 * sin(_pulse_t * 5.0)
+		var ring_col: Color = Color("#ffd84a") if turn_indicator == "ally" else Color("#ff8a66")
+		var glow_col: Color = Color("#facc15") if turn_indicator == "ally" else Color("#ff5a4a")
+		var grow := 1.0 + 0.1 * pulse
+		draw_colored_polygon(_ellipse_points(ring_size * 1.5 * grow, 28), Color(glow_col.r, glow_col.g, glow_col.b, 0.16 + 0.08 * pulse))
+		draw_polyline(_ellipse_points(ring_size * 1.44 * grow, 32, true), Color(glow_col.r, glow_col.g, glow_col.b, 0.2 + 0.14 * pulse), 7.0, true)
+		draw_polyline(_ellipse_points(ring_size * 1.3 * grow, 32, true), Color(glow_col.r, glow_col.g, glow_col.b, 0.32 + 0.16 * pulse), 4.5, true)
+		draw_polyline(_ellipse_points(ring_size * 1.16 * grow, 36, true), Color(ring_col.r, ring_col.g, ring_col.b, 0.9 + 0.1 * pulse), 2.6, true)
+	elif selected:
 		draw_polyline(_ellipse_points(ring_size, 32, true), Color(0.98, 0.8, 0.08, 1.0), 2.0, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if turn_indicator != "none":
+		# 머리 위(HP바 바로 위) 도형 화살표 ▼ — 통통 튀는 바운스, 폰트 글리프 미사용
+		var arrow_col: Color = Color("#ffe066") if turn_indicator == "ally" else Color("#ff9a7a")
+		var bounce := -absf(sin(_pulse_t * 4.6)) * 4.5
+		var ay := hp_offset_y - 15.0 + bounce
+		var tri := PackedVector2Array([Vector2(-8.5, ay), Vector2(8.5, ay), Vector2(0.0, ay + 11.0)])
+		var outline := PackedVector2Array([Vector2(-11.5, ay - 3.0), Vector2(11.5, ay - 3.0), Vector2(0.0, ay + 15.0)])
+		draw_colored_polygon(outline, Color(0.05, 0.04, 0.02, 0.9))
+		draw_colored_polygon(tri, arrow_col)
+		draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(1.0, 1.0, 1.0, 0.9), 1.4, true)
