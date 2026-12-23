@@ -1,124 +1,317 @@
 extends Control
-## Godot 4.3 이관 스타터 메인 씬.
-## GameData 오토로드가 res://data/*.json을 실제로 읽었는지(개수·오류)와
-## 종족 스프라이트 12종이 로드되는지 확인한다. 가로 640x360(창 1280x720) 미리보기.
+## 메인 라우터 — 시작 화면(스타터 선택) · 저장 자동 이어하기 · 월드 ↔ 야생 전투 ↔ 타운 디펜스 전환.
+##
+## Main.tscn(진입 씬)은 씬 라우팅만 담당한다(MIGRATION_SPEC §5.1).
+##   · 파티가 비어 있고 저장 파일도 없으면: 한국어 스타터 선택 화면(불여우·이슬개구리·솔잎토끼)
+##     → "새 게임 시작" → World.tscn
+##   · 파티가 이미 있거나 저장을 불러왔으면: World.tscn으로 바로 진입
+##   · World의 battle_requested(tile_type) → Battle.tscn → battle_finished → World.tscn
+##   · World의 defense_requested(town_id) → Defense.tscn → defense_finished(결과 대화) → World.tscn
+##   · 개발용 프리뷰: 스타터 화면에서 F9 → 3마리 파티 + 금빛마을 거점 + 8초 뒤 첫 습격
 
+const BattleRules := preload("res://scripts/battle/battle_rules.gd")
+const WorldScene := preload("res://scripts/world/world.gd")
+const WorldPacked: PackedScene = preload("res://scenes/world/World.tscn")
+const BattlePacked: PackedScene = preload("res://scenes/battle/Battle.tscn")
+const DefensePacked: PackedScene = preload("res://scenes/defense/Defense.tscn")
+const UiKit := preload("res://scripts/ui/ui_style.gd")
+
+const STARTER_IDS: Array[int] = [1, 2, 3]
+const STARTER_LEVEL := 4
 const SPRITE_DIR := "res://assets/sprites/"
 
-var counts_label: Label
-var status_label: Label
+var _scene_host: Control = null
+var _current_scene: Node = null
+var _starter_root: Control = null
+var _selected_starter: int = 1
+var _starter_cards: Dictionary = {}
 
 
 func _ready() -> void:
-	_build_ui()
-	_refresh_status()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_base()
+
+	# 저장 파일이 있고 파티가 비어 있으면 자동으로 이어하기 (GameState는 부팅 시 new_game 상태)
+	if GameState.party.is_empty() and GameState.has_save():
+		GameState.load_game()
+
+	if not GameState.party.is_empty():
+		if not GameState.started:
+			GameState.started = true
+		_enter_world()
+	else:
+		_show_starter_picker()
 
 
-func _build_ui() -> void:
+func _build_base() -> void:
 	var bg := ColorRect.new()
-	bg.color = Color("#101a18")
+	bg.name = "Backdrop"
+	bg.color = UiKit.COLOR_BG
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var root := MarginContainer.new()
-	root.add_theme_constant_override("margin_left", 18)
-	root.add_theme_constant_override("margin_top", 12)
-	root.add_theme_constant_override("margin_right", 18)
-	root.add_theme_constant_override("margin_bottom", 12)
-	add_child(root)
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scene_host = Control.new()
+	_scene_host.name = "SceneHost"
+	_scene_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_scene_host)
+	_scene_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+# ---- 씬 전환 ----
+
+func _clear_current_scene() -> void:
+	if _current_scene != null and is_instance_valid(_current_scene):
+		if _current_scene.get_parent() == _scene_host:
+			_scene_host.remove_child(_current_scene)
+		_current_scene.queue_free()
+	_current_scene = null
+
+
+func _swap_scene(scene: Node) -> void:
+	_clear_current_scene()
+	if scene == null:
+		return
+	_current_scene = scene
+	_scene_host.add_child(scene)
+	if scene is Control:
+		(scene as Control).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _enter_world() -> Node:
+	_clear_starter()
+	var w = WorldPacked.instantiate()
+	w.battle_requested.connect(_on_world_battle_requested)
+	w.defense_requested.connect(_on_world_defense_requested)
+	_swap_scene(w)
+	return w
+
+
+func _on_world_battle_requested(tile_type: String) -> void:
+	var battle = BattlePacked.instantiate()
+	battle.tile_type = tile_type
+	battle.battle_finished.connect(_on_battle_finished)
+	_swap_scene(battle)
+
+
+func _on_battle_finished(_result: Dictionary) -> void:
+	## 승리/패배/도망 결과는 Battle이 이미 GameState에 반영(골드·경험치·복귀·회복)했다.
+	_enter_world()
+
+
+func _on_world_defense_requested(town_id: String) -> void:
+	var defense = DefensePacked.instantiate()
+	defense.town_id = town_id
+	defense.defense_finished.connect(_on_defense_finished)
+	_swap_scene(defense)
+
+
+func _on_defense_finished(result: Dictionary) -> void:
+	if result.has("next_raid_delay"):
+		WorldScene.set_raid_countdown_for_next_world(float(result["next_raid_delay"]))
+	var w = _enter_world()
+	var lines: Array = result.get("lines", [])
+	if w != null and not lines.is_empty():
+		w.show_dialog_lines(lines)
+
+
+# ---- 스타터 선택 화면 ----
+
+func _clear_starter() -> void:
+	if _starter_root != null and is_instance_valid(_starter_root):
+		_starter_root.queue_free()
+	_starter_root = null
+	_starter_cards.clear()
+
+
+func _show_starter_picker() -> void:
+	_clear_starter()
+	_clear_current_scene()
+	_starter_root = Control.new()
+	_starter_root.name = "StarterPicker"
+	add_child(_starter_root)
+	_starter_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var outer := MarginContainer.new()
+	outer.add_theme_constant_override("margin_left", 20)
+	outer.add_theme_constant_override("margin_right", 20)
+	outer.add_theme_constant_override("margin_top", 6)
+	outer.add_theme_constant_override("margin_bottom", 4)
+	_starter_root.add_child(outer)
+	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
-	root.add_child(column)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 3)
+	outer.add_child(column)
 
-	var title := Label.new()
-	title.text = "DOT MONSTER HUNTER — Godot 4 Starter (640x360 landscape)"
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", Color("#ffd447"))
+	var tag := UiKit.make_label("16비트 레트로 몬스터 수집 RPG", 9, UiKit.COLOR_TEXT_DIM)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(tag)
+
+	var title := UiKit.make_label("도트몬스터헌터", 26, UiKit.COLOR_GOLD)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
 
-	var subtitle := Label.new()
-	subtitle.text = "index.html에서 추출한 JSON 데이터 로드 확인 · 종족 스프라이트 미리보기"
-	subtitle.add_theme_font_size_override("font_size", 11)
-	subtitle.add_theme_color_override("font_color", Color("#b9c7c2"))
+	var subtitle := UiKit.make_label("거점 디펜스 · 9속성 상성 · 신뢰도 성장", 10, UiKit.COLOR_TEXT_MUTED)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(subtitle)
 
-	counts_label = Label.new()
-	counts_label.add_theme_font_size_override("font_size", 13)
-	counts_label.add_theme_color_override("font_color", Color("#f4ffe6"))
-	column.add_child(counts_label)
+	var pick_title := UiKit.make_label("첫 파트너를 선택하세요", 12, UiKit.COLOR_TEXT)
+	pick_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(pick_title)
 
-	status_label = Label.new()
-	status_label.add_theme_font_size_override("font_size", 11)
-	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(status_label)
+	var cards_row := HBoxContainer.new()
+	cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	cards_row.add_theme_constant_override("separation", 10)
+	column.add_child(cards_row)
+	for id in STARTER_IDS:
+		var card := _make_starter_card(id)
+		cards_row.add_child(card)
+		_starter_cards[id] = card
 
-	# 가용 폭 604px(640 − 좌우 마진 18×2) 안에 6열이 딱 들어가게 맞춘다.
-	# 6열 × 셀 92px + 간격 6px × 5 = 552 + 30 = 582px ≤ 604px (오버플로 0)
-	const GRID_COLUMNS := 6
-	const CELL_WIDTH := 92.0
-	const GRID_H_SEPARATION := 6
-	var grid := GridContainer.new()
-	grid.columns = GRID_COLUMNS
-	grid.add_theme_constant_override("h_separation", GRID_H_SEPARATION)
-	grid.add_theme_constant_override("v_separation", 2)
-	column.add_child(grid)
+	var btn_center := CenterContainer.new()
+	column.add_child(btn_center)
+	var start_btn := UiKit.make_button("새 게임 시작", true)
+	start_btn.add_theme_font_size_override("font_size", 13)
+	start_btn.custom_minimum_size = Vector2(200, 32)
+	start_btn.pressed.connect(_on_start_pressed)
+	btn_center.add_child(start_btn)
 
-	for id in range(1, 13):
-		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", 0)
-		cell.custom_minimum_size = Vector2(CELL_WIDTH, 0)
+	var foot := UiKit.make_label("저장된 모험이 있으면 자동으로 이어서 시작해요 · 개발용 빠른 시작: F9", 8, UiKit.COLOR_TEXT_DIM)
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(foot)
 
-		var rect := TextureRect.new()
-		rect.custom_minimum_size = Vector2(56, 56)
-		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		var sprite_path := SPRITE_DIR + "m%d.png" % id
-		if ResourceLoader.exists(sprite_path):
-			rect.texture = load(sprite_path)
-		cell.add_child(rect)
-
-		var name_label := Label.new()
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_label.add_theme_font_size_override("font_size", 10)
-		name_label.add_theme_color_override("font_color", Color("#d7e6e0"))
-		name_label.text = "%d %s" % [id, GameData.get_species(id).get("name", "?")]
-		cell.add_child(name_label)
-
-		grid.add_child(cell)
-
-	var hint := Label.new()
-	hint.text = "다음 단계: scenes/world · scenes/battle · scenes/defense · scenes/ui — godot/docs/MIGRATION_SPEC.md 참고"
-	hint.add_theme_font_size_override("font_size", 10)
-	hint.add_theme_color_override("font_color", Color("#7f9a92"))
-	column.add_child(hint)
+	_refresh_starter_cards()
 
 
-func _refresh_status() -> void:
-	var counts := {
-		"species": GameData.species_count(),
-		"skills": GameData.skill_count(),
-		"elements": GameData.element_count(),
-		"towns": GameData.town_count(),
-		"fusion_ults": GameData.fusion_ult_count(),
-		"mono_ults": GameData.mono_ult_count(),
-	}
-	counts_label.text = "SPECIES %d · SKILLS %d · ELEMENTS %d · TOWNS %d · FUSION ULT %d · MONO ULT %d" % [
-		counts["species"], counts["skills"], counts["elements"], counts["towns"],
-		counts["fusion_ults"], counts["mono_ults"]
-	]
+func _make_starter_card(species_id: int) -> PanelContainer:
+	var sp: Dictionary = GameData.get_species(species_id)
+	var el_id := str(sp.get("el", "neutral"))
+	var el_info: Dictionary = GameData.get_element(el_id)
+	var el_col: Color = Color.from_string(str(el_info.get("color", "#7d8590")), UiKit.COLOR_TEXT_DIM)
 
-	if GameData.load_errors.is_empty():
-		status_label.text = "GameData 로드 성공 (오류 0건) · 골드 %dG · 시작 마을 %s · 저장 경로 %s" % [
-			GameState.gold,
-			str(GameData.get_town(GameState.START_TOWN_ID).get("name", "?")),
-			ProjectSettings.globalize_path(GameState.SAVE_PATH),
-		]
-		status_label.add_theme_color_override("font_color", Color("#8ae378"))
-	else:
-		status_label.text = "GameData 로드 오류: " + " / ".join(GameData.load_errors)
-		status_label.add_theme_color_override("font_color", Color("#ff8a8a"))
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(158, 0)
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_SOFT, 1, 14, UiKit.COLOR_CARD_BG, 8, 6))
 
-	print("[Main] %s | errors=%d" % [counts_label.text, GameData.load_errors.size()])
+	var col := VBoxContainer.new()
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 2)
+	card.add_child(col)
+
+	var center := CenterContainer.new()
+	col.add_child(center)
+	var rect := TextureRect.new()
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.custom_minimum_size = Vector2(56, 56)
+	rect.size = Vector2(56, 56)
+	var path := SPRITE_DIR + "m%d.png" % species_id
+	if ResourceLoader.exists(path):
+		rect.texture = load(path)
+	center.add_child(rect)
+
+	var name_label := UiKit.make_label(str(sp.get("name", "?")), 13, UiKit.COLOR_TEXT)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(name_label)
+
+	var pill_center := CenterContainer.new()
+	col.add_child(pill_center)
+	pill_center.add_child(UiKit.make_pill(str(el_info.get("name", el_id)), 9, el_col, el_col,
+		Color(el_col.r, el_col.g, el_col.b, 0.22), 8))
+
+	var stats := UiKit.make_label("생 %d · 공 %d · 방 %d · 속 %d" % [
+		int(sp.get("hp", 0)), int(sp.get("atk", 0)), int(sp.get("def", 0)), int(sp.get("spd", 0))
+	], 9, UiKit.COLOR_TEXT_MUTED)
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(stats)
+
+	var note := UiKit.make_label("%s 속성 · Lv.%d로 시작" % [str(el_info.get("name", el_id)), STARTER_LEVEL], 8, UiKit.COLOR_TEXT_DIM)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(note)
+
+	UiKit.ignore_mouse_recursive(card)
+	var bound_id := species_id
+	UiKit.attach_click(card, func() -> void: _select_starter(bound_id))
+	return card
+
+
+func _select_starter(species_id: int) -> void:
+	_selected_starter = species_id
+	_refresh_starter_cards()
+
+
+func _refresh_starter_cards() -> void:
+	for id in _starter_cards:
+		var card: PanelContainer = _starter_cards[id]
+		if not is_instance_valid(card):
+			continue
+		var selected: bool = int(id) == _selected_starter
+		var border: Color = UiKit.COLOR_GOLD if selected else UiKit.COLOR_BORDER_SOFT
+		var bg: Color = Color(0.98, 0.8, 0.08, 0.14) if selected else UiKit.COLOR_CARD_BG
+		card.add_theme_stylebox_override("panel", UiKit.style_box(border, 2 if selected else 1, 14, bg, 8, 8))
+
+
+func _on_start_pressed() -> void:
+	_start_new_game(_selected_starter)
+
+
+func _start_new_game(species_id: int) -> void:
+	## index.html showStarterSelect(): 새 게임 초기화 + 스타터 Lv.4 + 도감 등록 + 인트로 대화.
+	GameState.new_game()
+	GameState.started = true
+	var sp: Dictionary = GameData.get_species(species_id)
+	var mon := BattleRules.make_mon(species_id, STARTER_LEVEL)
+	GameState.add_mon(mon)
+	GameState.dex = {"seen": {}, "caught": {}}
+	GameState.dex["seen"][str(species_id)] = true
+	GameState.dex["caught"][str(species_id)] = true
+	GameState.save_game()
+	WorldScene.reset_world_session()
+	WorldScene.queue_intro_dialog([
+		"%s(이)가 파트너가 되었어요!" % str(sp.get("name", "파트너")),
+		"마을의 황금 깃발(거점 코어)에 A를 눌러 거점으로 삼아 보세요. 그때부터 사방에서 습격이 와요!",
+	])
+	_enter_world()
+
+
+# ---- 개발용 프리뷰 (F9): 3마리 파티 + 하네스 2개 + 금빛마을 거점 + 8초 뒤 첫 습격 ----
+
+func _dev_quick_start() -> void:
+	GameState.new_game()
+	GameState.started = true
+	GameState.dex = {"seen": {}, "caught": {}}
+	for entry in [[1, 6], [4, 5], [7, 5]]:
+		var sid := int(entry[0])
+		var mon := BattleRules.make_mon(sid, int(entry[1]))
+		GameState.add_mon(mon)
+		GameState.dex["seen"][str(sid)] = true
+		GameState.dex["caught"][str(sid)] = true
+	GameState.add_harness(BattleRules.roll_harness("head", "B", "금빛마을"))
+	GameState.add_harness(BattleRules.roll_harness("body", "A", "금빛마을"))
+	var guard := 0
+	while not GameState.harness_bag.is_empty() and guard < 5:
+		var item: Dictionary = GameState.harness_bag[0]
+		if not GameState.equip_harness(0, str(item.get("slot", "head")), 0):
+			break
+		guard += 1
+	GameState.claim_base("gold")
+	GameState.save_game()
+	WorldScene.reset_world_session()
+	WorldScene.set_raid_countdown_for_next_world(8.0)
+	WorldScene.queue_intro_dialog(["개발 프리뷰: 3마리 파티 + 금빛마을 거점 활성화! 8초 뒤 첫 습격이 시작됩니다."])
+	_enter_world()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _starter_root == null or not is_instance_valid(_starter_root):
+		return
+	if event is InputEventKey:
+		var key_event := event as InputEventKey
+		if key_event.pressed and not key_event.echo and key_event.keycode == KEY_F9:
+			get_viewport().set_input_as_handled()
+			_dev_quick_start()
