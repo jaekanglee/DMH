@@ -1,0 +1,97 @@
+name: Godot Web Deploy (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'godot/**'
+      - '.github/workflows/godot-web-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  GODOT_RELEASE: 4.3-stable
+  GODOT_TEMPLATE_VERSION: 4.3.stable
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Godot editor and web export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-bin
+            ~/.local/share/godot/export_templates/4.3.stable
+          key: godot-${{ env.GODOT_RELEASE }}-web-templates-v1
+
+      - name: Install Godot ${{ env.GODOT_RELEASE }} and web export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/godot-bin"
+          curl -fsSL --retry 3 -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q -o /tmp/godot.zip -d "$HOME/godot-bin"
+          mv "$HOME/godot-bin/Godot_v${GODOT_RELEASE}_linux.x86_64" "$HOME/godot-bin/godot"
+          chmod +x "$HOME/godot-bin/godot"
+
+          curl -fsSL --retry 3 -o /tmp/templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          mkdir -p /tmp/templates "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_VERSION}"
+          unzip -q -o /tmp/templates.tpz -d /tmp/templates
+          cp /tmp/templates/templates/web_*.zip "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_VERSION}/"
+          cp /tmp/templates/templates/version.txt "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_VERSION}/version.txt"
+          rm -rf /tmp/templates.tpz /tmp/templates /tmp/godot.zip
+
+      - name: Add Godot to PATH
+        run: |
+          echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+          "$HOME/godot-bin/godot" --version
+
+      - name: Import project (headless)
+        run: godot --headless --path godot --import
+
+      - name: Export Web build (single-threaded)
+        run: |
+          set -euo pipefail
+          mkdir -p godot/build/web
+          godot --headless --path godot --export-release "Web" "$PWD/godot/build/web/index.html"
+
+      - name: Verify web build output
+        run: |
+          set -euo pipefail
+          ls -la godot/build/web
+          test -f godot/build/web/index.html
+          test -f godot/build/web/index.js
+          test -f godot/build/web/index.wasm
+          test -f godot/build/web/index.pck
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: godot/build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
