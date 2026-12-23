@@ -207,9 +207,10 @@ static func _canonical_unlocked_ids(species_id: int, level: int) -> Array[String
 
 
 static func _unlocked_set(species_id: int, level: int) -> Dictionary:
-	## 장착 슬롯 정리용 해금 집합 — canonical 해금만 장착을 허용한다(extraPouch 유래는 pouch 전용).
+	## 장착 허용 검증(_sanitize_equipped)용 해금 집합 — 해금된 전체 스킬(canonical + extraPouch)을 허용한다.
+	## 수동으로 장착한 extraPouch 스킬을 보존하기 위한 것으로, 자동 장착 후보는 _canonical_unlocked_ids() 쪽이다.
 	var out := {}
-	for skill_id in _canonical_unlocked_ids(species_id, level):
+	for skill_id in unlocked_skill_ids(species_id, level):
 		out[skill_id] = true
 	return out
 
@@ -428,11 +429,8 @@ static func normalize_mon(mon: Dictionary) -> Dictionary:
 	var unlocked_set := {}
 	for sid in unlocked:
 		unlocked_set[sid] = true
-	## 장착 슬롯 정리·자동 장착은 canonical 해금만 허용한다(extraPouch 유래는 pouch 전용).
+	## 장착 슬롯 검증은 전체 해금(unlocked_set) 기준, 자동 장착 후보는 canonical 해금만 쓴다(extraPouch 유래는 pouch 전용).
 	var equip_ids := _canonical_unlocked_ids(species_id, level)
-	var equip_set := {}
-	for sid in equip_ids:
-		equip_set[sid] = true
 
 	var pouch: Array = []
 	var pouch_raw: Variant = mon.get("pouch")
@@ -448,8 +446,8 @@ static func normalize_mon(mon: Dictionary) -> Dictionary:
 			pouch.append(sid)
 
 	var used := {}
-	var single := _sanitize_equipped(mon.get("single"), "single", equip_set, used)
-	var aoe := _sanitize_equipped(mon.get("aoe"), "aoe", equip_set, used)
+	var single := _sanitize_equipped(mon.get("single"), "single", unlocked_set, used)
+	var aoe := _sanitize_equipped(mon.get("aoe"), "aoe", unlocked_set, used)
 	mon["pouch"] = pouch
 	mon["single"] = single
 	mon["aoe"] = aoe
