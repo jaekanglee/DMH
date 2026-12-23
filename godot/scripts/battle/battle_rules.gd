@@ -17,7 +17,7 @@ const FALLBACK_IV := {"hp": 10, "atk": 10, "def": 10}
 ## 몬스터 만렙 상한 — 이 레벨에 도달하면 경험치를 더 쌓지 않고 exp = 0으로 고정한다.
 const MAX_LEVEL := 50
 ## 레벨별 스킬 해금 테이블 — 종족의 (field, index) 스킬이 해당 레벨에 해금된다.
-## 배열이 짧은 종(예: 종 4~7은 extraPouch가 2개)은 그 단계를 건너뛴다.
+## 배열이 짧은 종(종 4~11은 extraPouch가 2개(7단계), 종 1·2·3·12는 3개(8단계))은 그 단계를 건너뛴다.
 const SKILL_UNLOCK_TABLE: Array = [
 	{"level": 1, "field": "single", "index": 0},
 	{"level": 3, "field": "single", "index": 1},
@@ -154,7 +154,8 @@ static func _resolved_species(species_id: int) -> Dictionary:
 
 
 static func get_learnset(species_id: int) -> Array:
-	## 종족의 레벨별 스킬 해금 목록. [{ "level": int, "skill_id": String, "kind": String }] (레벨 오름차순, skill_id 중복 제거).
+	## 종족의 레벨별 스킬 해금 목록. [{ "level": int, "skill_id": String, "kind": String, "source": "single" | "aoe" | "extraPouch" }]
+	## (레벨 오름차순, skill_id 중복 제거). "source"는 어느 필드에서 해금됐는지 — canonical 장착 슬롯은 "single"·"aoe"뿐이다.
 	## UI(상세 패널·해금 안내)에서도 이 함수를 그대로 읽는다.
 	var out: Array = []
 	var data = _data()
@@ -175,7 +176,7 @@ static func get_learnset(species_id: int) -> Array:
 		if skill_id == "" or seen.has(skill_id):
 			continue
 		seen[skill_id] = true
-		out.append({"level": int(row["level"]), "skill_id": skill_id, "kind": _skill_kind(skill_id)})
+		out.append({"level": int(row["level"]), "skill_id": skill_id, "kind": _skill_kind(skill_id), "source": field})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["level"]) < int(b["level"]))
 	return out
@@ -191,16 +192,32 @@ static func unlocked_skill_ids(species_id: int, level: int) -> Array[String]:
 	return out
 
 
+static func _canonical_unlocked_ids(species_id: int, level: int) -> Array[String]:
+	## 장착 슬롯 후보 — canonical("single"·"aoe") 해금 스킬만. "extraPouch" 유래 해금은 pouch 전용이라 제외한다.
+	var out: Array[String] = []
+	var lv := clampi(level, 1, MAX_LEVEL)
+	for row in get_learnset(species_id):
+		if int(row["level"]) > lv:
+			continue
+		var source := str(row.get("source", ""))
+		if source != "single" and source != "aoe":
+			continue
+		out.append(str(row["skill_id"]))
+	return out
+
+
 static func _unlocked_set(species_id: int, level: int) -> Dictionary:
+	## 장착 슬롯 정리용 해금 집합 — canonical 해금만 장착을 허용한다(extraPouch 유래는 pouch 전용).
 	var out := {}
-	for skill_id in unlocked_skill_ids(species_id, level):
+	for skill_id in _canonical_unlocked_ids(species_id, level):
 		out[skill_id] = true
 	return out
 
 
 static func build_unlocked_loadout(species_id: int, level: int) -> Dictionary:
 	## 레벨 기준 스킬 구성 { "single": Array, "aoe": Array, "pouch": Array }.
-	## 해금 순서대로 kind별 빈 슬롯(단일 최대 3 · 범위 최대 2)에 자동 장착하고, 꽉 차면 pouch에만 넣는다.
+	## canonical("single"·"aoe") 해금 스킬만 해금 순서대로 kind별 빈 슬롯(단일 최대 3 · 범위 최대 2)에 자동 장착하고,
+	## "extraPouch" 유래 해금은 장착 슬롯을 선점하지 않고 pouch에만 추가한다.
 	var single: Array = []
 	var aoe: Array = []
 	var pouch: Array = []
@@ -211,11 +228,15 @@ static func build_unlocked_loadout(species_id: int, level: int) -> Dictionary:
 		var skill_id := str(row["skill_id"])
 		if not pouch.has(skill_id):
 			pouch.append(skill_id)
+		# canonical(single·aoe) 해금만 장착 슬롯에 자동 장착한다. extraPouch 유래 해금은 pouch 전용.
+		var source := str(row.get("source", ""))
+		if source != "single" and source != "aoe":
+			continue
 		var kind := str(row["kind"])
-		if kind == "single":
+		if kind == "single" and source == "single":
 			if single.size() < int(SKILL_SLOT_CAPS["single"]) and not single.has(skill_id):
 				single.append(skill_id)
-		elif kind == "aoe":
+		elif kind == "aoe" and source == "aoe":
 			if aoe.size() < int(SKILL_SLOT_CAPS["aoe"]) and not aoe.has(skill_id):
 				aoe.append(skill_id)
 	# 최소 single[0] 1개는 항상 보장
@@ -255,7 +276,8 @@ static func _sanitize_equipped(raw: Variant, kind: String, unlocked_set: Diction
 
 
 static func _auto_equip_unlocked(mon: Dictionary, unlocked: Array[String]) -> void:
-	## 아직 장착하지 않은 해금 스킬을 kind별 빈 슬롯에 해금 순서대로 채운다. 꽉 찬 종류는 pouch에만 둔다.
+	## 아직 장착하지 않은 canonical 해금 스킬을 kind별 빈 슬롯에 해금 순서대로 채운다. 꽉 찬 종류는 pouch에만 둔다.
+	## unlocked에는 _canonical_unlocked_ids() 결과(canonical "single"·"aoe" 해금만)를 넘긴다 — extraPouch 유래는 장착하지 않는다.
 	var single: Array = []
 	var aoe: Array = []
 	if typeof(mon.get("single")) == TYPE_ARRAY:
@@ -317,8 +339,18 @@ static func unlock_skills_for_level(mon: Dictionary) -> Array[String]:
 		learned.append(skill_id)
 		var sk: Dictionary = data.get_skill(skill_id) if data != null else {}
 		pp_map[skill_id] = int(sk.get("pp", 10))
-	_auto_equip_unlocked(mon, unlocked_skill_ids(species_id, level))
+	_auto_equip_unlocked(mon, _canonical_unlocked_ids(species_id, level))
 	return learned
+
+
+static func summarize_learned_notes(learned_notes: Array[String]) -> String:
+	## 승리 메시지에 붙는 스킬 습득 요약 1줄. 승리 문구 + 이 줄로 전체 메시지를 최대 2줄로 유지한다.
+	## 2건까지는 그대로 이어 붙이고, 3건 이상이면 첫 건만 남기고 "외 N개 습득!"으로 축약한다.
+	if learned_notes.is_empty():
+		return ""
+	if learned_notes.size() <= 2:
+		return " · ".join(learned_notes)
+	return "%s · 외 %d개 습득!" % [learned_notes[0], learned_notes.size() - 1]
 
 
 static func make_mon(species_id: int, level: int) -> Dictionary:
@@ -382,15 +414,25 @@ static func normalize_mon(mon: Dictionary) -> Dictionary:
 	var level_raw: Variant = mon.get("level")
 	if typeof(level_raw) != TYPE_INT and typeof(level_raw) != TYPE_FLOAT:
 		mon["level"] = 1
-	mon["level"] = clampi(int(mon.get("level", 1)), 1, MAX_LEVEL)
+	var raw_level := int(mon.get("level", 1))
+	mon["level"] = clampi(raw_level, 1, MAX_LEVEL)
 	var level := int(mon["level"])
-	if level >= MAX_LEVEL:
+	if raw_level > MAX_LEVEL:
+		## 만렙 초과 구세이브는 만렙으로 클램프하고 exp·nextExp를 만렙 기준으로 함께 맞춘다.
+		mon["exp"] = 0
+		mon["nextExp"] = MAX_LEVEL * 26
+	elif level >= MAX_LEVEL:
 		mon["exp"] = 0
 
 	var unlocked := unlocked_skill_ids(species_id, level)
 	var unlocked_set := {}
 	for sid in unlocked:
 		unlocked_set[sid] = true
+	## 장착 슬롯 정리·자동 장착은 canonical 해금만 허용한다(extraPouch 유래는 pouch 전용).
+	var equip_ids := _canonical_unlocked_ids(species_id, level)
+	var equip_set := {}
+	for sid in equip_ids:
+		equip_set[sid] = true
 
 	var pouch: Array = []
 	var pouch_raw: Variant = mon.get("pouch")
@@ -406,12 +448,12 @@ static func normalize_mon(mon: Dictionary) -> Dictionary:
 			pouch.append(sid)
 
 	var used := {}
-	var single := _sanitize_equipped(mon.get("single"), "single", unlocked_set, used)
-	var aoe := _sanitize_equipped(mon.get("aoe"), "aoe", unlocked_set, used)
+	var single := _sanitize_equipped(mon.get("single"), "single", equip_set, used)
+	var aoe := _sanitize_equipped(mon.get("aoe"), "aoe", equip_set, used)
 	mon["pouch"] = pouch
 	mon["single"] = single
 	mon["aoe"] = aoe
-	_auto_equip_unlocked(mon, unlocked)
+	_auto_equip_unlocked(mon, equip_ids)
 
 	# 최소 single[0] 1개는 항상 보장 (종족 데이터가 비정상이어도 단일기 슬롯이 비지 않게)
 	var final_single: Array = mon["single"]

@@ -488,9 +488,11 @@ func _win_wild_battle() -> void:
 	GameState.party_changed.emit()
 	GameState.save_game()
 	var text := "전투 승리! (%d마리 처치) · +%dEXP · +%dG · 신뢰도 UP!" % [enemies.size(), exp_total, gold]
-	if not learned_notes.is_empty():
-		text += "\n" + " · ".join(learned_notes)
-	_show_msg(text, _on_win_confirm)
+	var lines: Array[String] = [text]
+	var learned_summary := BattleRules.summarize_learned_notes(learned_notes)
+	if learned_summary != "":
+		lines.append(learned_summary)
+	_show_msg("\n".join(lines), _on_win_confirm)
 
 
 func _on_win_confirm() -> void:
