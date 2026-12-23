@@ -4,6 +4,8 @@ extends Control
 ##   좌측 카드: res://assets/sprites/m{speciesId}.png 위에 HarnessRig 라이브 미리보기 +
 ##             이름 · 레벨 · 속성 · 신뢰도 · HP/능력치.
 ##   우측:     2×2 장비 슬롯 그리드(head·body·gloves·legs) — 등급 테두리/빈 슬롯 표시.
+##   하단:     스킬 습득 목록 — BattleRules.get_learnset()의 레벨·스킬·원천(source)을
+##             장착(골드) / 보유(하늘) / Lv.X 해금(회색, 잠김)으로 구분 표시.
 ## 슬롯 카드 탭 → slot_selected(party_idx, slot). 닫기 → closed().
 ## GameState.party_changed를 구독해 자동 새로고침한다.
 
@@ -11,6 +13,7 @@ signal closed()
 signal slot_selected(party_idx: int, slot: String)
 
 const UiKit = preload("res://scripts/ui/ui_style.gd")
+const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const RIG_SCENE: PackedScene = preload("res://scenes/gear/HarnessRig.tscn")
 
 var party_index: int = -1
@@ -31,6 +34,10 @@ var _trust_bar: ProgressBar
 var _stat_label: Label
 var _slot_grid: GridContainer
 var _bonus_label: Label
+var _skill_section: VBoxContainer
+var _skill_title: Label
+var _skill_count: Label
+var _skill_grid: GridContainer
 
 
 func _ready() -> void:
@@ -183,6 +190,36 @@ func _build_shell() -> void:
 	var tip := UiKit.make_label("장비를 씌우면 왼쪽 미리보기와 룩이 바로 반영돼요!", 8, UiKit.COLOR_CYAN_SOFT)
 	right_col.add_child(tip)
 
+	_build_skill_section(column)
+
+
+func _build_skill_section(parent: VBoxContainer) -> void:
+	## 하단 스킬 습득 목록: 4열 × 최대 2행(종 1·2·3·12는 8행, 종 4~11은 7행)으로 높이를 아껴
+	## 640×360 화면 안에서 기존 장비 그리드와 함께 들어가게 한다.
+	_skill_section = VBoxContainer.new()
+	_skill_section.add_theme_constant_override("separation", 3)
+	_skill_section.visible = false
+	parent.add_child(_skill_section)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	_skill_section.add_child(header)
+
+	_skill_title = UiKit.make_label("스킬 습득", 9, UiKit.COLOR_GOLD_SOFT)
+	_skill_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_skill_title)
+
+	_skill_count = UiKit.make_label("", 8, UiKit.COLOR_TEXT_MUTED)
+	_skill_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	header.add_child(_skill_count)
+
+	_skill_grid = GridContainer.new()
+	_skill_grid.columns = 4
+	_skill_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_skill_grid.add_theme_constant_override("h_separation", 4)
+	_skill_grid.add_theme_constant_override("v_separation", 3)
+	_skill_section.add_child(_skill_grid)
+
 
 func _on_close_pressed() -> void:
 	closed.emit()
@@ -218,6 +255,8 @@ func _refresh() -> void:
 	if not has_mon:
 		_title_label.text = "몬스터 상세"
 		_clear_rig()
+		_skill_section.visible = false
+		UiKit.clear_children(_skill_grid)
 		return
 
 	var species_id := int(mon.get("speciesId", 1))
@@ -266,6 +305,109 @@ func _refresh() -> void:
 		int(bonus["atk"]),
 		int(bonus["def"]),
 	]
+
+	_refresh_skills(mon, species_id, level)
+
+
+func _refresh_skills(mon: Dictionary, species_id: int, level: int) -> void:
+	## BattleRules.get_learnset()의 행({level, skill_id, kind, source})을 그대로 읽어
+	## 장착 슬롯 · 파우치 보유 · 미해금(Lv.X 해금) 상태를 카드로 그린다.
+	UiKit.clear_children(_skill_grid)
+	var rows: Array = BattleRules.get_learnset(species_id)
+	if rows.is_empty():
+		_skill_section.visible = false
+		return
+	_skill_section.visible = true
+
+	var equipped_ids := {}
+	for key in ["single", "aoe"]:
+		var raw: Variant = mon.get(key, [])
+		if raw is Array:
+			var arr: Array = raw
+			for sid in arr:
+				if str(sid) != "":
+					equipped_ids[str(sid)] = true
+	var pouch_ids := {}
+	var pouch_raw: Variant = mon.get("pouch", [])
+	if pouch_raw is Array:
+		var pouch: Array = pouch_raw
+		for sid in pouch:
+			if str(sid) != "":
+				pouch_ids[str(sid)] = true
+
+	var mon_level := clampi(level, 1, BattleRules.MAX_LEVEL)
+	var unlocked_count := 0
+	for raw_row in rows:
+		if not (raw_row is Dictionary):
+			continue
+		var row: Dictionary = raw_row
+		if int(row.get("level", 1)) <= mon_level:
+			unlocked_count += 1
+		_skill_grid.add_child(_make_skill_card(row, mon_level, equipped_ids, pouch_ids))
+
+	_skill_title.text = "스킬 습득 (Lv.%d / 최대 %d)" % [mon_level, BattleRules.MAX_LEVEL]
+	_skill_count.text = "해금 %d / %d" % [unlocked_count, rows.size()]
+
+
+func _make_skill_card(row: Dictionary, mon_level: int, equipped_ids: Dictionary,
+		pouch_ids: Dictionary) -> PanelContainer:
+	var unlock_level := int(row.get("level", 1))
+	var skill_id := str(row.get("skill_id", ""))
+	var source := str(row.get("source", ""))
+	var skill: Dictionary = GameData.get_skill(skill_id)
+	var skill_name := str(skill.get("name", skill_id))
+	var is_equipped := equipped_ids.has(skill_id)
+	var is_unlocked := unlock_level <= mon_level
+
+	var border := UiKit.COLOR_BORDER_FAINT
+	var bg := Color(0.04, 0.06, 0.085, 0.55)
+	var name_col := UiKit.COLOR_TEXT_DIM
+	var status_text := "Lv.%d 해금" % unlock_level
+	var status_col := UiKit.COLOR_TEXT_DIM
+	if is_equipped:
+		border = Color(UiKit.COLOR_GOLD.r, UiKit.COLOR_GOLD.g, UiKit.COLOR_GOLD.b, 0.8)
+		bg = Color(UiKit.COLOR_GOLD.r, UiKit.COLOR_GOLD.g, UiKit.COLOR_GOLD.b, 0.12)
+		name_col = UiKit.COLOR_TEXT
+		status_text = "장착"
+		status_col = UiKit.COLOR_GOLD
+	elif is_unlocked:
+		border = Color(UiKit.COLOR_CYAN.r, UiKit.COLOR_CYAN.g, UiKit.COLOR_CYAN.b, 0.45)
+		bg = UiKit.COLOR_CARD_BG
+		name_col = UiKit.COLOR_TEXT
+		status_text = "보유" if pouch_ids.has(skill_id) else "해금"
+		status_col = UiKit.COLOR_CYAN_SOFT
+
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", UiKit.style_box(border, 1, 7, bg, 5, 1))
+
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 2)
+	card.add_child(line)
+
+	# 잠긴 스킬은 오른쪽 "Lv.X 해금"이 레벨을 보여주므로 왼쪽 레벨 표기는 생략한다.
+	if is_unlocked:
+		line.add_child(UiKit.make_label("Lv.%d" % unlock_level, 8, UiKit.COLOR_TEXT_MUTED))
+
+	var name_label := UiKit.make_label(skill_name, 9, name_col)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	line.add_child(name_label)
+
+	if source == "extraPouch":
+		var tag := PanelContainer.new()
+		var tag_col: Color = UiKit.COLOR_CYAN_SOFT if is_unlocked else UiKit.COLOR_TEXT_DIM
+		var tag_border := Color(tag_col.r, tag_col.g, tag_col.b, 0.5)
+		var tag_bg := Color(tag_col.r, tag_col.g, tag_col.b, 0.14)
+		tag.add_theme_stylebox_override("panel", UiKit.style_box(tag_border, 1, 5, tag_bg, 3, 0))
+		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tag.add_child(UiKit.make_label("보조", 8, tag_col))
+		line.add_child(tag)
+
+	line.add_child(UiKit.make_label(status_text, 8, status_col))
+	UiKit.ignore_mouse_recursive(card)
+	return card
 
 
 func _apply_rig(species_id: int, harness: Dictionary) -> void:
