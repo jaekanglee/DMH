@@ -472,15 +472,24 @@ func _win_wild_battle() -> void:
 		exp_total += lv * 14
 		gold += lv * 24
 	GameState.add_gold(gold)
+	var learned_notes: Array[String] = []
 	for a in allies:
 		if int(a["mon"].get("hp", 0)) <= 0:
 			continue
 		BattleRules.add_exp(a["mon"], exp_total)
 		BattleRules.gain_trust(a["mon"], 1)
-		BattleRules.process_level_ups(a["mon"])
+		var lvl_res: Dictionary = BattleRules.process_level_ups_with_unlocks(a["mon"])
+		var learned: Array = lvl_res.get("learned_skills", [])
+		if not learned.is_empty():
+			var mon_name := str(a["mon"].get("name", "몬스터"))
+			for raw_id in learned:
+				var sk: Dictionary = GameData.get_skill(str(raw_id))
+				learned_notes.append("%s [%s] 습득!" % [mon_name, str(sk.get("name", str(raw_id)))])
 	GameState.party_changed.emit()
 	GameState.save_game()
 	var text := "전투 승리! (%d마리 처치) · +%dEXP · +%dG · 신뢰도 UP!" % [enemies.size(), exp_total, gold]
+	if not learned_notes.is_empty():
+		text += "\n" + " · ".join(learned_notes)
 	_show_msg(text, _on_win_confirm)
 
 

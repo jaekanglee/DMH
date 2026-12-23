@@ -14,6 +14,22 @@ const ULT_EXTRA_MULT := 1.35
 const NORMAL_SKILL_MULT := 0.42
 const FALLBACK_IV := {"hp": 10, "atk": 10, "def": 10}
 
+## 몬스터 만렙 상한 — 이 레벨에 도달하면 경험치를 더 쌓지 않고 exp = 0으로 고정한다.
+const MAX_LEVEL := 50
+## 레벨별 스킬 해금 테이블 — 종족의 (field, index) 스킬이 해당 레벨에 해금된다.
+## 배열이 짧은 종(예: 종 4~7은 extraPouch가 2개)은 그 단계를 건너뛴다.
+const SKILL_UNLOCK_TABLE: Array = [
+	{"level": 1, "field": "single", "index": 0},
+	{"level": 3, "field": "single", "index": 1},
+	{"level": 5, "field": "aoe", "index": 0},
+	{"level": 8, "field": "extraPouch", "index": 0},
+	{"level": 10, "field": "single", "index": 2},
+	{"level": 14, "field": "aoe", "index": 1},
+	{"level": 18, "field": "extraPouch", "index": 1},
+	{"level": 22, "field": "extraPouch", "index": 2},
+]
+const SKILL_SLOT_CAPS := {"single": 3, "aoe": 2}
+
 
 static func _data() -> Variant:
 	var loop := Engine.get_main_loop()
@@ -119,23 +135,202 @@ static func sync_mon_stats(mon: Dictionary, full_heal: bool = false) -> void:
 			mon["hp"] = clampi(cur + maxi(0, diff), 1, int(st["maxHp"]))
 
 
+# ---- 레벨별 스킬 해금 ----
+
+static func _skill_kind(skill_id: String) -> String:
+	var data = _data()
+	var sk: Dictionary = data.get_skill(skill_id) if data != null else {}
+	return "aoe" if str(sk.get("kind", "single")) == "aoe" else "single"
+
+
+static func _resolved_species(species_id: int) -> Dictionary:
+	var data = _data()
+	if data == null:
+		return {}
+	var sp: Dictionary = data.get_species(species_id)
+	if sp.is_empty():
+		sp = data.get_species(1)
+	return sp
+
+
+static func get_learnset(species_id: int) -> Array:
+	## 종족의 레벨별 스킬 해금 목록. [{ "level": int, "skill_id": String, "kind": String }] (레벨 오름차순, skill_id 중복 제거).
+	## UI(상세 패널·해금 안내)에서도 이 함수를 그대로 읽는다.
+	var out: Array = []
+	var data = _data()
+	var sp: Dictionary = data.get_species(species_id) if data != null else {}
+	if sp.is_empty():
+		return out
+	var seen := {}
+	for row in SKILL_UNLOCK_TABLE:
+		var field := str(row["field"])
+		var ids: Variant = sp.get(field, [])
+		if typeof(ids) != TYPE_ARRAY:
+			continue
+		var arr: Array = ids
+		var idx := int(row["index"])
+		if idx < 0 or idx >= arr.size():
+			continue
+		var skill_id := str(arr[idx])
+		if skill_id == "" or seen.has(skill_id):
+			continue
+		seen[skill_id] = true
+		out.append({"level": int(row["level"]), "skill_id": skill_id, "kind": _skill_kind(skill_id)})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["level"]) < int(b["level"]))
+	return out
+
+
+static func unlocked_skill_ids(species_id: int, level: int) -> Array[String]:
+	## 해당 레벨까지 해금되는 스킬 id 목록(해금 순서). Lv.1의 single[0]을 항상 포함한다.
+	var out: Array[String] = []
+	var lv := clampi(level, 1, MAX_LEVEL)
+	for row in get_learnset(species_id):
+		if int(row["level"]) <= lv:
+			out.append(str(row["skill_id"]))
+	return out
+
+
+static func _unlocked_set(species_id: int, level: int) -> Dictionary:
+	var out := {}
+	for skill_id in unlocked_skill_ids(species_id, level):
+		out[skill_id] = true
+	return out
+
+
+static func build_unlocked_loadout(species_id: int, level: int) -> Dictionary:
+	## 레벨 기준 스킬 구성 { "single": Array, "aoe": Array, "pouch": Array }.
+	## 해금 순서대로 kind별 빈 슬롯(단일 최대 3 · 범위 최대 2)에 자동 장착하고, 꽉 차면 pouch에만 넣는다.
+	var single: Array = []
+	var aoe: Array = []
+	var pouch: Array = []
+	var lv := clampi(level, 1, MAX_LEVEL)
+	for row in get_learnset(species_id):
+		if int(row["level"]) > lv:
+			continue
+		var skill_id := str(row["skill_id"])
+		if not pouch.has(skill_id):
+			pouch.append(skill_id)
+		var kind := str(row["kind"])
+		if kind == "single":
+			if single.size() < int(SKILL_SLOT_CAPS["single"]) and not single.has(skill_id):
+				single.append(skill_id)
+		elif kind == "aoe":
+			if aoe.size() < int(SKILL_SLOT_CAPS["aoe"]) and not aoe.has(skill_id):
+				aoe.append(skill_id)
+	# 최소 single[0] 1개는 항상 보장
+	if single.is_empty():
+		var sp := _resolved_species(species_id)
+		var raw_single: Variant = sp.get("single", [])
+		if typeof(raw_single) == TYPE_ARRAY and not (raw_single as Array).is_empty():
+			var base_id := str((raw_single as Array)[0])
+			if base_id != "":
+				single.append(base_id)
+				if not pouch.has(base_id):
+					pouch.append(base_id)
+	return {"single": single, "aoe": aoe, "pouch": pouch}
+
+
+static func _sanitize_equipped(raw: Variant, kind: String, unlocked_set: Dictionary, used: Dictionary) -> Array:
+	## 장착 슬롯 배열에서 빈 칸("")·중복·잠긴 스킬·다른 kind 스킬을 걸러 최대 슬롯 수로 자른다.
+	var out: Array = []
+	var cap := int(SKILL_SLOT_CAPS.get(kind, 0))
+	if typeof(raw) != TYPE_ARRAY or cap <= 0:
+		return out
+	for v in raw:
+		if typeof(v) != TYPE_STRING and typeof(v) != TYPE_STRING_NAME:
+			continue
+		var skill_id := str(v)
+		if skill_id == "" or out.has(skill_id) or used.has(skill_id):
+			continue
+		if not unlocked_set.has(skill_id):
+			continue
+		if _skill_kind(skill_id) != kind:
+			continue
+		out.append(skill_id)
+		used[skill_id] = true
+		if out.size() >= cap:
+			break
+	return out
+
+
+static func _auto_equip_unlocked(mon: Dictionary, unlocked: Array[String]) -> void:
+	## 아직 장착하지 않은 해금 스킬을 kind별 빈 슬롯에 해금 순서대로 채운다. 꽉 찬 종류는 pouch에만 둔다.
+	var single: Array = []
+	var aoe: Array = []
+	if typeof(mon.get("single")) == TYPE_ARRAY:
+		single = mon["single"]
+	if typeof(mon.get("aoe")) == TYPE_ARRAY:
+		aoe = mon["aoe"]
+	for skill_id in unlocked:
+		if single.has(skill_id) or aoe.has(skill_id):
+			continue
+		var kind := _skill_kind(skill_id)
+		if kind == "single" and single.size() < int(SKILL_SLOT_CAPS["single"]):
+			single.append(skill_id)
+		elif kind == "aoe" and aoe.size() < int(SKILL_SLOT_CAPS["aoe"]):
+			aoe.append(skill_id)
+	mon["single"] = single
+	mon["aoe"] = aoe
+
+
+static func unlock_skills_for_level(mon: Dictionary) -> Array[String]:
+	## 현재 레벨까지 해금돼야 할 스킬 중 아직 안 배운(pouch에 없는) 스킬을 배우게 하고,
+	## 장착 슬롯에서 잠긴 스킬을 걸러낸 뒤 빈 슬롯에 자동 장착한다. 새로 배운 skill_id 목록을 반환.
+	var learned: Array[String] = []
+	if mon.is_empty():
+		return learned
+	var data = _data()
+	var species_id := int(mon.get("speciesId", 0))
+	var level := clampi(int(mon.get("level", 1)), 1, MAX_LEVEL)
+	var learnset := get_learnset(species_id)
+	if learnset.is_empty():
+		return learned
+	var pouch: Array = []
+	var raw_pouch: Variant = mon.get("pouch")
+	if typeof(raw_pouch) == TYPE_ARRAY:
+		for v in raw_pouch:
+			if typeof(v) != TYPE_STRING and typeof(v) != TYPE_STRING_NAME:
+				continue
+			var sid := str(v)
+			if sid != "" and not pouch.has(sid):
+				pouch.append(sid)
+	var unlocked_set := _unlocked_set(species_id, level)
+	var used := {}
+	var single := _sanitize_equipped(mon.get("single"), "single", unlocked_set, used)
+	var aoe := _sanitize_equipped(mon.get("aoe"), "aoe", unlocked_set, used)
+	mon["pouch"] = pouch
+	mon["single"] = single
+	mon["aoe"] = aoe
+	var pp_map: Dictionary = {}
+	if typeof(mon.get("ppMap")) == TYPE_DICTIONARY:
+		pp_map = mon["ppMap"]
+	else:
+		mon["ppMap"] = pp_map
+	for row in learnset:
+		if int(row["level"]) > level:
+			continue
+		var skill_id := str(row["skill_id"])
+		if pouch.has(skill_id):
+			continue
+		pouch.append(skill_id)
+		learned.append(skill_id)
+		var sk: Dictionary = data.get_skill(skill_id) if data != null else {}
+		pp_map[skill_id] = int(sk.get("pp", 10))
+	_auto_equip_unlocked(mon, unlocked_skill_ids(species_id, level))
+	return learned
+
+
 static func make_mon(species_id: int, level: int) -> Dictionary:
-	## index.html makeMon(): 종족 기본 스킬 3단일·2범위 + 주머니 + rollIV + calcStats(fullHeal).
+	## index.html makeMon() + 레벨별 스킬 해금: 현재 레벨까지 해금된 스킬만 장착·주머니에 넣는다.
 	var data = _data()
 	var sp: Dictionary = data.get_species(species_id) if data != null else {}
 	var iv := roll_iv(species_id)
-	var raw_single: Array = sp.get("single", [])
-	var raw_aoe: Array = sp.get("aoe", [])
-	var single: Array = raw_single.slice(0, 3)
-	var aoe: Array = raw_aoe.slice(0, 2)
-	var pouch: Array = []
-	for key in ["single", "aoe", "extraPouch"]:
-		var ids: Variant = sp.get(key, [])
-		if typeof(ids) != TYPE_ARRAY:
-			continue
-		for id in ids:
-			if not pouch.has(id):
-				pouch.append(id)
+	var lv := clampi(level, 1, MAX_LEVEL)
+	var loadout := build_unlocked_loadout(species_id, lv)
+	var single: Array = loadout["single"]
+	var aoe: Array = loadout["aoe"]
+	var pouch: Array = loadout["pouch"]
 	var pp_map := {}
 	for id in pouch:
 		var sk: Dictionary = data.get_skill(str(id)) if data != null else {}
@@ -145,10 +340,10 @@ static func make_mon(species_id: int, level: int) -> Dictionary:
 		"uid": _new_uid(),
 		"speciesId": species_id,
 		"name": str(sp.get("name", "몬스터")),
-		"level": level,
+		"level": lv,
 		"hp": 10, "maxHp": 10, "atk": 10, "def": 10, "spd": 10,
 		"exp": 0,
-		"nextExp": level * 26,
+		"nextExp": lv * 26,
 		"trust": 0,
 		"iv": iv,
 		"ivRevealed": false,
@@ -163,10 +358,13 @@ static func make_mon(species_id: int, level: int) -> Dictionary:
 
 
 static func normalize_mon(mon: Dictionary) -> Dictionary:
-	## index.html normalizeMon(): 구버전/불러오기 데이터의 누락 필드를 보정한다.
+	## index.html normalizeMon() + 레벨별 스킬 해금 보정.
+	## 현재 레벨까지 해금된 스킬만 pouch·장착 슬롯에 남기고, 빈 슬롯은 자동 장착하며 최소 single[0] 1개는 보장한다.
 	var data = _data()
-	var sp: Dictionary = data.get_species(int(mon.get("speciesId", 1))) if data != null else {}
+	var species_id := int(mon.get("speciesId", 1))
+	var sp: Dictionary = data.get_species(species_id) if data != null else {}
 	if sp.is_empty() and data != null:
+		species_id = 1
 		sp = data.get_species(1)
 	if str(mon.get("uid", "")) == "":
 		mon["uid"] = _new_uid()
@@ -181,34 +379,59 @@ static func normalize_mon(mon: Dictionary) -> Dictionary:
 		mon["trust"] = 0
 	if typeof(mon.get("harness")) != TYPE_DICTIONARY:
 		mon["harness"] = {"head": null, "body": null, "gloves": null, "legs": null}
+	var level_raw: Variant = mon.get("level")
+	if typeof(level_raw) != TYPE_INT and typeof(level_raw) != TYPE_FLOAT:
+		mon["level"] = 1
+	mon["level"] = clampi(int(mon.get("level", 1)), 1, MAX_LEVEL)
+	var level := int(mon["level"])
+	if level >= MAX_LEVEL:
+		mon["exp"] = 0
 
-	var single_raw: Variant = mon.get("single")
-	if typeof(single_raw) != TYPE_ARRAY or (single_raw as Array).size() < 3:
-		mon["single"] = sp.get("single", []).slice(0, 3)
-	var aoe_raw: Variant = mon.get("aoe")
-	if typeof(aoe_raw) != TYPE_ARRAY or (aoe_raw as Array).size() < 2:
-		mon["aoe"] = sp.get("aoe", []).slice(0, 2)
+	var unlocked := unlocked_skill_ids(species_id, level)
+	var unlocked_set := {}
+	for sid in unlocked:
+		unlocked_set[sid] = true
+
+	var pouch: Array = []
 	var pouch_raw: Variant = mon.get("pouch")
-	if typeof(pouch_raw) != TYPE_ARRAY or (pouch_raw as Array).is_empty():
-		var fresh_pouch: Array = []
-		for key in ["single", "aoe", "extraPouch"]:
-			var ids: Variant = sp.get(key, [])
-			if typeof(ids) != TYPE_ARRAY:
+	if typeof(pouch_raw) == TYPE_ARRAY:
+		for v in pouch_raw:
+			if typeof(v) != TYPE_STRING and typeof(v) != TYPE_STRING_NAME:
 				continue
-			for id in ids:
-				if not fresh_pouch.has(id):
-					fresh_pouch.append(id)
-		mon["pouch"] = fresh_pouch
+			var sid := str(v)
+			if sid != "" and unlocked_set.has(sid) and not pouch.has(sid):
+				pouch.append(sid)
+	for sid in unlocked:
+		if not pouch.has(sid):
+			pouch.append(sid)
+
+	var used := {}
+	var single := _sanitize_equipped(mon.get("single"), "single", unlocked_set, used)
+	var aoe := _sanitize_equipped(mon.get("aoe"), "aoe", unlocked_set, used)
+	mon["pouch"] = pouch
+	mon["single"] = single
+	mon["aoe"] = aoe
+	_auto_equip_unlocked(mon, unlocked)
+
+	# 최소 single[0] 1개는 항상 보장 (종족 데이터가 비정상이어도 단일기 슬롯이 비지 않게)
+	var final_single: Array = mon["single"]
+	if final_single.is_empty():
+		var raw_single: Variant = sp.get("single", [])
+		if typeof(raw_single) == TYPE_ARRAY and not (raw_single as Array).is_empty():
+			var base_id := str((raw_single as Array)[0])
+			if base_id != "":
+				final_single.append(base_id)
+				if not pouch.has(base_id):
+					pouch.append(base_id)
+
 	if typeof(mon.get("ppMap")) != TYPE_DICTIONARY:
 		mon["ppMap"] = {}
 	var pp_map: Dictionary = mon["ppMap"]
-	var pouch: Array = mon["pouch"]
 	for id in pouch:
-		if typeof(pp_map.get(id)) != TYPE_INT and typeof(pp_map.get(id)) != TYPE_FLOAT and typeof(pp_map.get(str(id))) != TYPE_INT and typeof(pp_map.get(str(id))) != TYPE_FLOAT:
-			var sk: Dictionary = data.get_skill(str(id)) if data != null else {}
-			pp_map[str(id)] = int(sk.get("pp", 10))
-	if int(mon.get("level", 1)) < 1:
-		mon["level"] = 1
+		var key := str(id)
+		if typeof(pp_map.get(key)) != TYPE_INT and typeof(pp_map.get(key)) != TYPE_FLOAT:
+			var sk: Dictionary = data.get_skill(key) if data != null else {}
+			pp_map[key] = int(sk.get("pp", 10))
 	if int(mon.get("nextExp", 0)) <= 0:
 		mon["nextExp"] = int(mon.get("level", 1)) * 26
 	sync_mon_stats(mon, false)
@@ -230,23 +453,43 @@ static func gain_trust(mon: Dictionary, amount: int = 1) -> int:
 
 
 static func add_exp(mon: Dictionary, amount: int) -> void:
+	## 만렙(MAX_LEVEL) 이상이면 경험치를 더 쌓지 않고 0으로 고정한다.
+	if mon.is_empty():
+		return
+	if int(mon.get("level", 1)) >= MAX_LEVEL:
+		mon["exp"] = 0
+		return
 	mon["exp"] = int(mon.get("exp", 0)) + amount
 
 
 static func process_level_ups(mon: Dictionary) -> int:
-	## index.html의 `while (exp >= nextExp) { ... syncMonStats(false) }` 루프.
+	## 기존 호출처 호환: 오른 레벨 수만 반환한다.
+	return int(process_level_ups_with_unlocks(mon).get("levels_gained", 0))
+
+
+static func process_level_ups_with_unlocks(mon: Dictionary) -> Dictionary:
+	## index.html의 `while (exp >= nextExp) { ... syncMonStats(false) }` 루프 + 레벨별 스킬 해금.
+	## 만렙(MAX_LEVEL)에 도달하면 루프를 멈추고 exp를 0으로 고정한다.
+	## 반환: { "levels_gained": int, "learned_skills": Array[String] } (learned_skills는 해금 순서).
 	var ups := 0
+	var learned: Array[String] = []
 	var guard := 0
-	while int(mon.get("exp", 0)) >= maxi(1, int(mon.get("nextExp", 26))):
+	while int(mon.get("level", 1)) < MAX_LEVEL and int(mon.get("exp", 0)) >= maxi(1, int(mon.get("nextExp", 26))):
 		mon["exp"] = int(mon.get("exp", 0)) - int(mon.get("nextExp", 26))
 		mon["level"] = int(mon.get("level", 1)) + 1
 		mon["nextExp"] = int(mon["level"]) * 26
+		for sid in unlock_skills_for_level(mon):
+			if not learned.has(sid):
+				learned.append(sid)
 		sync_mon_stats(mon, false)
 		ups += 1
 		guard += 1
 		if guard > 1000:
 			break
-	return ups
+	if int(mon.get("level", 1)) >= MAX_LEVEL:
+		mon["level"] = MAX_LEVEL
+		mon["exp"] = 0
+	return {"levels_gained": ups, "learned_skills": learned}
 
 
 static func heal_party() -> void:
