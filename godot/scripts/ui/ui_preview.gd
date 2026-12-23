@@ -6,6 +6,7 @@ extends Control
 ## 상태 변경은 GameState 공개 API(add_mon · add_harness · equip_harness)만 사용한다.
 
 const UiKit = preload("res://scripts/ui/ui_style.gd")
+const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const BAG_PANEL_SCENE: PackedScene = preload("res://scenes/ui/BagPanel.tscn")
 const MONSTER_DETAIL_SCENE: PackedScene = preload("res://scenes/ui/MonsterDetailPanel.tscn")
 const SLOT_EQUIP_SCENE: PackedScene = preload("res://scenes/ui/SlotEquipPanel.tscn")
@@ -18,8 +19,10 @@ const SAMPLE_ZONES := [
 	{"title": "별빛고원", "subtitle": "구역 진입 · 별빛 산악로"},
 ]
 
+## 상세 패널의 스킬 해금 표시(장착 · 보유 · Lv.X 해금)를 한 화면에서 확인할 수 있도록
+## 선두는 Lv.10(해금 5 / 잠김 3), 나머지는 저레벨(해금 1~2 / 잠김 5~6)로 둔다.
 const SAMPLE_PARTY := [
-	{"species_id": 1, "level": 5, "trust": 12, "hp_ratio": 0.62},
+	{"species_id": 1, "level": 10, "trust": 12, "hp_ratio": 0.62},
 	{"species_id": 4, "level": 3, "trust": 4, "hp_ratio": 1.0},
 	{"species_id": 5, "level": 2, "trust": 0, "hp_ratio": 1.0},
 ]
@@ -89,28 +92,12 @@ func _make_sample_mon(species_id: int, level: int, trust: int, hp_ratio: float) 
 	var def := int(round((float(sp.get("def", 5)) + float(level - 1) * 1.7 + float(iv["def"]) * 0.4) * tm))
 	var spd := int(round(float(sp.get("spd", 5)) + float(level - 1) * 1.4))
 
-	var single: Array = []
-	var aoe: Array = []
-	var pouch: Array = []
-	var sp_single: Variant = sp.get("single", [])
-	if sp_single is Array:
-		var sp_single_arr: Array = sp_single
-		for id in sp_single_arr:
-			if not single.has(id):
-				single.append(id)
-	var sp_aoe: Variant = sp.get("aoe", [])
-	if sp_aoe is Array:
-		var sp_aoe_arr: Array = sp_aoe
-		for id in sp_aoe_arr:
-			if not aoe.has(id):
-				aoe.append(id)
-	for key in ["single", "aoe", "extraPouch"]:
-		var ids: Variant = sp.get(key, [])
-		if ids is Array:
-			var id_arr: Array = ids
-			for id in id_arr:
-				if not pouch.has(id):
-					pouch.append(id)
+	# PR #7의 레벨별 스킬 해금(BattleRules.normalize_mon과 같은 규칙)에 맞춰
+	# 현재 레벨까지 해금된 스킬만 장착 슬롯·파우치에 넣는다.
+	var loadout: Dictionary = BattleRules.build_unlocked_loadout(species_id, level)
+	var single: Array = loadout["single"]
+	var aoe: Array = loadout["aoe"]
+	var pouch: Array = loadout["pouch"]
 	var pp_map := {}
 	for id in pouch:
 		var skill: Dictionary = GameData.get_skill(str(id))
