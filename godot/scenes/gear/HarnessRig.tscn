@@ -1,0 +1,45 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gear/harness_rig.gd" id="1_rig"]
+
+[node name="HarnessRig" type="Node2D"]
+texture_filter = 1
+script = ExtResource("1_rig")
+
+[node name="HeadAnchor" type="Marker2D" parent="."]
+z_index = 3
+
+[node name="HeadLayer" type="Sprite2D" parent="HeadAnchor"]
+texture_filter = 1
+centered = false
+
+[node name="BodyAnchor" type="Marker2D" parent="."]
+z_index = 0
+
+[node name="BodyLayer" type="Sprite2D" parent="BodyAnchor"]
+texture_filter = 1
+centered = false
+
+[node name="GlovesAnchor" type="Marker2D" parent="."]
+z_index = 2
+
+[node name="GlovesLeft" type="Sprite2D" parent="GlovesAnchor"]
+texture_filter = 1
+centered = false
+
+[node name="GlovesRight" type="Sprite2D" parent="GlovesAnchor"]
+texture_filter = 1
+centered = false
+flip_h = true
+
+[node name="LegsAnchor" type="Marker2D" parent="."]
+z_index = 1
+
+[node name="LegsLeft" type="Sprite2D" parent="LegsAnchor"]
+texture_filter = 1
+centered = false
+
+[node name="LegsRight" type="Sprite2D" parent="LegsAnchor"]
+texture_filter = 1
+centered = false
+flip_h = true

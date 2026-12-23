@@ -1,0 +1,87 @@
+{
+  "meta": {
+    "source": "index.html :: const ELEMENTS / const EL_STRONG / elMult()",
+    "count": 9,
+    "note": "strong[공격속성]에 방어속성이 있으면 strong(1.5배), 반대면 resisted(0.75배), 그 외 neutral(1.0배)."
+  },
+  "elements": {
+    "neutral": {
+      "name": "무",
+      "cls": "el-neutral",
+      "color": "#7d8590"
+    },
+    "grass": {
+      "name": "풀",
+      "cls": "el-grass",
+      "color": "#3c9445"
+    },
+    "fire": {
+      "name": "불",
+      "cls": "el-fire",
+      "color": "#d94a2b"
+    },
+    "water": {
+      "name": "물",
+      "cls": "el-water",
+      "color": "#2c74c7"
+    },
+    "electric": {
+      "name": "번개",
+      "cls": "el-electric",
+      "color": "#c49300"
+    },
+    "ground": {
+      "name": "땅",
+      "cls": "el-ground",
+      "color": "#8f6338"
+    },
+    "ice": {
+      "name": "얼음",
+      "cls": "el-ice",
+      "color": "#3ba3c4"
+    },
+    "dark": {
+      "name": "어둠",
+      "cls": "el-dark",
+      "color": "#5a3478"
+    },
+    "dragon": {
+      "name": "용",
+      "cls": "el-dragon",
+      "color": "#a82868"
+    }
+  },
+  "strong": {
+    "fire": [
+      "grass",
+      "ice"
+    ],
+    "grass": [
+      "ground"
+    ],
+    "ground": [
+      "electric"
+    ],
+    "electric": [
+      "water"
+    ],
+    "water": [
+      "fire"
+    ],
+    "ice": [
+      "dragon"
+    ],
+    "dragon": [
+      "dark"
+    ],
+    "dark": [
+      "neutral"
+    ],
+    "neutral": []
+  },
+  "multipliers": {
+    "strong": 1.5,
+    "resisted": 0.75,
+    "neutral": 1.0
+  }
+}

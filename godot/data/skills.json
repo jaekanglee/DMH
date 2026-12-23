@@ -1,0 +1,266 @@
+{
+  "meta": {
+    "source": "index.html :: const SKILLS + skillCooldownFor()",
+    "count": 27,
+    "single_count": 15,
+    "aoe_count": 12,
+    "note": "turnCooldown은 skillCooldownFor(sk)를 그대로 계산해 넣은 턴 단위 쿨타임(0~3). cd는 디펜스 실시간 쿨타임(초, ×0.72) 원본 값."
+  },
+  "skills": {
+    "tackle": {
+      "name": "몸통박치기",
+      "el": "neutral",
+      "kind": "single",
+      "power": 26,
+      "pp": 25,
+      "cd": 1.0,
+      "turnCooldown": 0
+    },
+    "bite": {
+      "name": "깨물기",
+      "el": "dark",
+      "kind": "single",
+      "power": 32,
+      "pp": 18,
+      "cd": 1.1,
+      "turnCooldown": 0
+    },
+    "quickFang": {
+      "name": "질풍송곳니",
+      "el": "neutral",
+      "kind": "single",
+      "power": 36,
+      "pp": 16,
+      "cd": 0.9,
+      "turnCooldown": 0
+    },
+    "emberShot": {
+      "name": "불씨탄",
+      "el": "fire",
+      "kind": "single",
+      "power": 35,
+      "pp": 18,
+      "cd": 1.0,
+      "turnCooldown": 0
+    },
+    "flameSpear": {
+      "name": "화염창",
+      "el": "fire",
+      "kind": "single",
+      "power": 48,
+      "pp": 12,
+      "cd": 1.3,
+      "turnCooldown": 1
+    },
+    "waterArrow": {
+      "name": "물방울화살",
+      "el": "water",
+      "kind": "single",
+      "power": 35,
+      "pp": 18,
+      "cd": 1.0,
+      "turnCooldown": 0
+    },
+    "aquaPierce": {
+      "name": "수압관통",
+      "el": "water",
+      "kind": "single",
+      "power": 48,
+      "pp": 12,
+      "cd": 1.3,
+      "turnCooldown": 1
+    },
+    "leafDart": {
+      "name": "잎사귀표창",
+      "el": "grass",
+      "kind": "single",
+      "power": 35,
+      "pp": 18,
+      "cd": 1.0,
+      "turnCooldown": 0
+    },
+    "vineSnap": {
+      "name": "덩굴채찍",
+      "el": "grass",
+      "kind": "single",
+      "power": 46,
+      "pp": 12,
+      "cd": 1.2,
+      "turnCooldown": 1
+    },
+    "sparkShot": {
+      "name": "전격침",
+      "el": "electric",
+      "kind": "single",
+      "power": 37,
+      "pp": 16,
+      "cd": 0.95,
+      "turnCooldown": 0
+    },
+    "voltFang": {
+      "name": "번개엄니",
+      "el": "electric",
+      "kind": "single",
+      "power": 50,
+      "pp": 10,
+      "cd": 1.25,
+      "turnCooldown": 1
+    },
+    "pebbleShot": {
+      "name": "돌멩이탄",
+      "el": "ground",
+      "kind": "single",
+      "power": 36,
+      "pp": 18,
+      "cd": 1.1,
+      "turnCooldown": 0
+    },
+    "iceShard": {
+      "name": "얼음송곳",
+      "el": "ice",
+      "kind": "single",
+      "power": 38,
+      "pp": 16,
+      "cd": 1.05,
+      "turnCooldown": 0
+    },
+    "shadowClaw": {
+      "name": "어둠발톱",
+      "el": "dark",
+      "kind": "single",
+      "power": 44,
+      "pp": 14,
+      "cd": 1.1,
+      "turnCooldown": 1
+    },
+    "dragonClaw": {
+      "name": "용의일격",
+      "el": "dragon",
+      "kind": "single",
+      "power": 52,
+      "pp": 10,
+      "cd": 1.2,
+      "turnCooldown": 1
+    },
+    "fireRing": {
+      "name": "화염고리",
+      "el": "fire",
+      "kind": "aoe",
+      "power": 34,
+      "pp": 10,
+      "cd": 2.3,
+      "radius": 44,
+      "turnCooldown": 2
+    },
+    "lavaBurst": {
+      "name": "용암분출",
+      "el": "fire",
+      "kind": "aoe",
+      "power": 46,
+      "pp": 8,
+      "cd": 2.8,
+      "radius": 50,
+      "turnCooldown": 2
+    },
+    "splashWave": {
+      "name": "물보라파동",
+      "el": "water",
+      "kind": "aoe",
+      "power": 34,
+      "pp": 10,
+      "cd": 2.2,
+      "radius": 44,
+      "turnCooldown": 2
+    },
+    "tidalCrash": {
+      "name": "해일충격",
+      "el": "water",
+      "kind": "aoe",
+      "power": 46,
+      "pp": 8,
+      "cd": 2.8,
+      "radius": 52,
+      "turnCooldown": 2
+    },
+    "leafStorm": {
+      "name": "잎사귀회오리",
+      "el": "grass",
+      "kind": "aoe",
+      "power": 34,
+      "pp": 10,
+      "cd": 2.2,
+      "radius": 46,
+      "turnCooldown": 2
+    },
+    "thornField": {
+      "name": "가시덤불진",
+      "el": "grass",
+      "kind": "aoe",
+      "power": 45,
+      "pp": 8,
+      "cd": 2.7,
+      "radius": 50,
+      "turnCooldown": 2
+    },
+    "shockWave": {
+      "name": "방전파동",
+      "el": "electric",
+      "kind": "aoe",
+      "power": 36,
+      "pp": 10,
+      "cd": 2.2,
+      "radius": 46,
+      "turnCooldown": 2
+    },
+    "thunderNova": {
+      "name": "천둥폭발",
+      "el": "electric",
+      "kind": "aoe",
+      "power": 48,
+      "pp": 8,
+      "cd": 2.9,
+      "radius": 54,
+      "turnCooldown": 2
+    },
+    "quake": {
+      "name": "지진파",
+      "el": "ground",
+      "kind": "aoe",
+      "power": 38,
+      "pp": 10,
+      "cd": 2.5,
+      "radius": 48,
+      "turnCooldown": 2
+    },
+    "blizzard": {
+      "name": "서리폭풍",
+      "el": "ice",
+      "kind": "aoe",
+      "power": 38,
+      "pp": 10,
+      "cd": 2.4,
+      "radius": 48,
+      "turnCooldown": 2
+    },
+    "darkPulse": {
+      "name": "암흑파동",
+      "el": "dark",
+      "kind": "aoe",
+      "power": 38,
+      "pp": 10,
+      "cd": 2.4,
+      "radius": 48,
+      "turnCooldown": 2
+    },
+    "starBreath": {
+      "name": "용의숨결",
+      "el": "dragon",
+      "kind": "aoe",
+      "power": 50,
+      "pp": 8,
+      "cd": 2.9,
+      "radius": 54,
+      "turnCooldown": 3
+    }
+  }
+}

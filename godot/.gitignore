@@ -1,0 +1,13 @@
+# Godot 4 에디터 캐시·임포트 산출물 (.godot/)
+.godot/
+
+# Python 도구 캐시 (tools/extract_data.py)
+__pycache__/
+*.pyc
+
+# 내보내기 프리셋은 로컬 경로·서명 설정이 섞일 수 있어 팀 정책에 따라 커밋 여부를 정한다.
+# 기본은 제외하며, 배포 설정을 공유할 때만 주석을 풀어 커밋한다.
+# export_presets.cfg
+
+# Godot 웹 export 산출물 (CI 전용, 로컬 빌드 포함)
+build/

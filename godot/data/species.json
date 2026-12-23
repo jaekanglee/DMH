@@ -1,0 +1,998 @@
+{
+  "meta": {
+    "source": "index.html :: const SPECIES",
+    "count": 12,
+    "note": "harnessAnchor 좌표는 16x16 정규화 그리드 단위(원본 HTML의 drawHarnessOverlay 기준)."
+  },
+  "species": {
+    "1": {
+      "id": 1,
+      "name": "불여우",
+      "el": "fire",
+      "hp": 38,
+      "atk": 12,
+      "def": 8,
+      "spd": 11,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          2,
+          24
+        ]
+      },
+      "single": [
+        "tackle",
+        "emberShot",
+        "flameSpear"
+      ],
+      "aoe": [
+        "fireRing",
+        "lavaBurst"
+      ],
+      "extraPouch": [
+        "quickFang",
+        "bite",
+        "dragonClaw"
+      ],
+      "pal": {
+        "O": "#241712",
+        "R": "#d94a2b",
+        "Y": "#ffd447",
+        "C": "#fff4cf",
+        "P": "#ff8a5b"
+      },
+      "art": [
+        ".O....O...",
+        "ORO..ORO..",
+        "ORRRRRRO..",
+        "ORCOROCRO.",
+        "ORRRRRRRO.",
+        ".ORCCRO.YO",
+        ".ORPPROYRO",
+        "..ORRRRYO.",
+        "..OR..RO..",
+        "..OO..OO.."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 5.3,
+          "y": 4.0,
+          "w": 6.2,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.3,
+          "y": 9.7,
+          "w": 5.8,
+          "h": 3.5
+        },
+        "gloves": {
+          "x": 6.2,
+          "y": 11.3,
+          "spread": 2.9,
+          "w": 2.2,
+          "h": 2.5
+        },
+        "legs": {
+          "x": 6.2,
+          "y": 13.7,
+          "spread": 2.1,
+          "w": 2.3,
+          "h": 1.9
+        }
+      }
+    },
+    "2": {
+      "id": 2,
+      "name": "이슬개구리",
+      "el": "water",
+      "hp": 42,
+      "atk": 10,
+      "def": 11,
+      "spd": 9,
+      "ivRange": {
+        "hp": [
+          6,
+          31
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          6,
+          30
+        ]
+      },
+      "single": [
+        "tackle",
+        "waterArrow",
+        "aquaPierce"
+      ],
+      "aoe": [
+        "splashWave",
+        "tidalCrash"
+      ],
+      "extraPouch": [
+        "iceShard",
+        "pebbleShot",
+        "blizzard"
+      ],
+      "pal": {
+        "O": "#102233",
+        "B": "#2c74c7",
+        "L": "#76c7ff",
+        "C": "#eef9ff"
+      },
+      "art": [
+        "..OO..OO..",
+        ".OBOBOBO..",
+        ".OBBBBBBO.",
+        "OBCLBBCBCO",
+        "OBBBBBBBBO",
+        ".OBLLLLBO.",
+        ".OBCCCBBO.",
+        "..OBBBBO..",
+        ".OOB..BOO.",
+        ".OOO..OOO."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 5.9,
+          "y": 2.5,
+          "w": 6.6,
+          "h": 1.8
+        },
+        "body": {
+          "x": 6.6,
+          "y": 8.6,
+          "w": 8.0,
+          "h": 4.4
+        },
+        "gloves": {
+          "x": 6.6,
+          "y": 10.6,
+          "spread": 4.6,
+          "w": 2.6,
+          "h": 2.8
+        },
+        "legs": {
+          "x": 6.3,
+          "y": 13.8,
+          "spread": 3.2,
+          "w": 2.8,
+          "h": 1.8
+        }
+      }
+    },
+    "3": {
+      "id": 3,
+      "name": "솔잎토끼",
+      "el": "grass",
+      "hp": 44,
+      "atk": 10,
+      "def": 11,
+      "spd": 9,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          26
+        ],
+        "def": [
+          5,
+          29
+        ]
+      },
+      "single": [
+        "tackle",
+        "leafDart",
+        "vineSnap"
+      ],
+      "aoe": [
+        "leafStorm",
+        "thornField"
+      ],
+      "extraPouch": [
+        "quickFang",
+        "pebbleShot",
+        "quake"
+      ],
+      "pal": {
+        "O": "#142615",
+        "G": "#3b8c40",
+        "L": "#8ae378",
+        "C": "#f4ffe6",
+        "F": "#ff9ec2"
+      },
+      "art": [
+        ".OG...OG..",
+        ".OLG..OLG.",
+        ".OGG..OGG.",
+        "..OGGGGO..",
+        ".OGCOOCGO.",
+        ".OGGFFGGO.",
+        "..OCCCCO..",
+        "..OGLLGO..",
+        "..OG..GO..",
+        "..OO..OO.."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.3,
+          "y": 5.6,
+          "w": 6.0,
+          "h": 1.8
+        },
+        "body": {
+          "x": 7.0,
+          "y": 10.9,
+          "w": 7.2,
+          "h": 3.4
+        },
+        "gloves": {
+          "x": 7.4,
+          "y": 11.5,
+          "spread": 4.2,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 7.8,
+          "y": 14.0,
+          "spread": 2.3,
+          "w": 2.3,
+          "h": 1.7
+        }
+      }
+    },
+    "4": {
+      "id": 4,
+      "name": "먼지쥐",
+      "el": "neutral",
+      "hp": 30,
+      "atk": 9,
+      "def": 7,
+      "spd": 12,
+      "ivRange": {
+        "hp": [
+          2,
+          26
+        ],
+        "atk": [
+          4,
+          28
+        ],
+        "def": [
+          1,
+          22
+        ]
+      },
+      "single": [
+        "tackle",
+        "quickFang",
+        "bite"
+      ],
+      "aoe": [
+        "quake",
+        "darkPulse"
+      ],
+      "extraPouch": [
+        "shadowClaw",
+        "pebbleShot"
+      ],
+      "pal": {
+        "O": "#24201c",
+        "M": "#9e9488",
+        "L": "#cfc6b8",
+        "P": "#f2a2a8"
+      },
+      "art": [
+        ".OO...OO..",
+        "OMMO.OMMO.",
+        ".OMMMMMO..",
+        ".OMOCOCMO.",
+        ".OMMPPMMO.",
+        "..OLLLLOO.",
+        "..OMMMMOMO",
+        "..OM..MOO.",
+        "..OO..OO..",
+        ".........."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 5.8,
+          "y": 5.0,
+          "w": 5.6,
+          "h": 1.8
+        },
+        "body": {
+          "x": 6.6,
+          "y": 9.4,
+          "w": 7.4,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.4,
+          "y": 11.0,
+          "spread": 3.1,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 5.8,
+          "y": 14.2,
+          "spread": 2.4,
+          "w": 2.3,
+          "h": 1.5
+        }
+      }
+    },
+    "5": {
+      "id": 5,
+      "name": "이슬벌레",
+      "el": "grass",
+      "hp": 32,
+      "atk": 8,
+      "def": 9,
+      "spd": 8,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          2,
+          24
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "tackle",
+        "leafDart",
+        "vineSnap"
+      ],
+      "aoe": [
+        "leafStorm",
+        "splashWave"
+      ],
+      "extraPouch": [
+        "waterArrow",
+        "thornField"
+      ],
+      "pal": {
+        "O": "#192818",
+        "G": "#5bb85c",
+        "L": "#b9f28a",
+        "Y": "#ffe45e"
+      },
+      "art": [
+        "..Y....Y..",
+        "..OGGGGO..",
+        ".OGCOCOGO.",
+        ".OGLLLLGO.",
+        "..OGGGGO..",
+        ".OGLLLLGO.",
+        ".OGGGGGGO.",
+        "..OG..GO..",
+        "..OO..OO..",
+        ".........."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.2,
+          "y": 3.6,
+          "w": 6.6,
+          "h": 2.0
+        },
+        "body": {
+          "x": 5.0,
+          "y": 10.2,
+          "w": 6.4,
+          "h": 4.0
+        },
+        "gloves": {
+          "show": false
+        },
+        "legs": {
+          "x": 5.4,
+          "y": 14.0,
+          "spread": 2.4,
+          "w": 2.2,
+          "h": 1.5
+        }
+      }
+    },
+    "6": {
+      "id": 6,
+      "name": "조약돌이",
+      "el": "ground",
+      "hp": 42,
+      "atk": 10,
+      "def": 14,
+      "spd": 6,
+      "ivRange": {
+        "hp": [
+          6,
+          30
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          9,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "pebbleShot",
+        "bite"
+      ],
+      "aoe": [
+        "quake",
+        "lavaBurst"
+      ],
+      "extraPouch": [
+        "emberShot",
+        "vineSnap"
+      ],
+      "pal": {
+        "O": "#241f18",
+        "R": "#877a66",
+        "L": "#c7bca7",
+        "D": "#5c5243",
+        "Y": "#ffe066"
+      },
+      "art": [
+        "...OOOO...",
+        "..ORLLRO..",
+        ".ORRRRRRO.",
+        ".ORORORRO.",
+        "ORRRYYRRRO",
+        "ORDDRRDDRO",
+        ".ORRRRRRO.",
+        "..OODDOO..",
+        "..........",
+        ".........."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 7.6,
+          "y": 1.6,
+          "w": 6.8,
+          "h": 2.2
+        },
+        "body": {
+          "x": 7.6,
+          "y": 7.6,
+          "w": 8.6,
+          "h": 4.2
+        },
+        "gloves": {
+          "x": 7.9,
+          "y": 9.4,
+          "spread": 6.1,
+          "w": 2.8,
+          "h": 3.2
+        },
+        "legs": {
+          "x": 7.6,
+          "y": 13.8,
+          "spread": 3.0,
+          "w": 2.8,
+          "h": 2.0
+        }
+      }
+    },
+    "7": {
+      "id": 7,
+      "name": "반딧불이",
+      "el": "electric",
+      "hp": 33,
+      "atk": 11,
+      "def": 8,
+      "spd": 14,
+      "ivRange": {
+        "hp": [
+          3,
+          27
+        ],
+        "atk": [
+          6,
+          30
+        ],
+        "def": [
+          2,
+          24
+        ]
+      },
+      "single": [
+        "tackle",
+        "sparkShot",
+        "voltFang"
+      ],
+      "aoe": [
+        "shockWave",
+        "thunderNova"
+      ],
+      "extraPouch": [
+        "quickFang",
+        "darkPulse"
+      ],
+      "pal": {
+        "O": "#1c1d24",
+        "B": "#48536e",
+        "Y": "#ffe85e",
+        "W": "#fffce0",
+        "L": "#8be9ff"
+      },
+      "art": [
+        ".OL..LO...",
+        "OLL..LLO..",
+        "..OBBO....",
+        ".OBWOBO...",
+        ".OBBBBO...",
+        "..OYYYO...",
+        "..OYWYO...",
+        "..OYYYO...",
+        "...OO.....",
+        ".........."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.5,
+          "y": 3.8,
+          "w": 5.6,
+          "h": 2.0
+        },
+        "body": {
+          "x": 7.6,
+          "y": 9.6,
+          "w": 6.0,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 7.4,
+          "y": 10.2,
+          "spread": 4.0,
+          "w": 2.1,
+          "h": 2.3
+        },
+        "legs": {
+          "show": false
+        }
+      }
+    },
+    "8": {
+      "id": 8,
+      "name": "호박여우",
+      "el": "fire",
+      "hp": 40,
+      "atk": 13,
+      "def": 9,
+      "spd": 12,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          3,
+          26
+        ]
+      },
+      "single": [
+        "emberShot",
+        "flameSpear",
+        "bite"
+      ],
+      "aoe": [
+        "fireRing",
+        "darkPulse"
+      ],
+      "extraPouch": [
+        "shadowClaw",
+        "lavaBurst"
+      ],
+      "pal": {
+        "O": "#29170a",
+        "F": "#eb7a23",
+        "Y": "#ffd95e",
+        "C": "#fff5d6",
+        "D": "#75360b"
+      },
+      "art": [
+        ".OD...OD..",
+        ".OFO..OFO.",
+        ".OFFFFFFO.",
+        "OFCFOFOCFO",
+        ".OFFFFFFO.",
+        "..OCCCCO..",
+        ".OFFFFFFYO",
+        ".OFFFFFYO.",
+        "..OD..DO..",
+        "..OO..OO.."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.4,
+          "y": 4.0,
+          "w": 5.6,
+          "h": 1.9
+        },
+        "body": {
+          "x": 5.6,
+          "y": 9.0,
+          "w": 7.2,
+          "h": 3.6
+        },
+        "gloves": {
+          "x": 5.8,
+          "y": 10.9,
+          "spread": 2.6,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 5.8,
+          "y": 13.6,
+          "spread": 2.6,
+          "w": 2.3,
+          "h": 2.0
+        }
+      }
+    },
+    "9": {
+      "id": 9,
+      "name": "안개부엉이",
+      "el": "dark",
+      "hp": 40,
+      "atk": 12,
+      "def": 10,
+      "spd": 11,
+      "ivRange": {
+        "hp": [
+          5,
+          28
+        ],
+        "atk": [
+          6,
+          30
+        ],
+        "def": [
+          4,
+          27
+        ]
+      },
+      "single": [
+        "bite",
+        "shadowClaw",
+        "iceShard"
+      ],
+      "aoe": [
+        "darkPulse",
+        "blizzard"
+      ],
+      "extraPouch": [
+        "waterArrow",
+        "splashWave"
+      ],
+      "pal": {
+        "O": "#182130",
+        "B": "#4f6d9e",
+        "L": "#9bb7e0",
+        "Y": "#f5c742",
+        "C": "#eef4ff"
+      },
+      "art": [
+        "..OO..OO..",
+        ".OBBBBBBO.",
+        "OBLCOOCLBO",
+        "OBBBYYBBBO",
+        "OBBCCCCBBO",
+        ".OBCCCCBO.",
+        ".OBLLLLBO.",
+        "..OBBBBO..",
+        "..OY..YO..",
+        ".........."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.4,
+          "y": 2.8,
+          "w": 6.2,
+          "h": 1.8
+        },
+        "body": {
+          "x": 7.4,
+          "y": 8.8,
+          "w": 7.2,
+          "h": 4.0
+        },
+        "gloves": {
+          "x": 7.0,
+          "y": 9.6,
+          "spread": 5.6,
+          "w": 2.4,
+          "h": 2.6
+        },
+        "legs": {
+          "x": 7.4,
+          "y": 13.8,
+          "spread": 2.4,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "10": {
+      "id": 10,
+      "name": "서리늑대",
+      "el": "ice",
+      "hp": 43,
+      "atk": 13,
+      "def": 10,
+      "spd": 13,
+      "ivRange": {
+        "hp": [
+          6,
+          30
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "iceShard",
+        "quickFang",
+        "bite"
+      ],
+      "aoe": [
+        "blizzard",
+        "tidalCrash"
+      ],
+      "extraPouch": [
+        "aquaPierce",
+        "shadowClaw"
+      ],
+      "pal": {
+        "O": "#142530",
+        "I": "#55bce0",
+        "L": "#b9f0ff",
+        "C": "#ffffff",
+        "D": "#2e4c66"
+      },
+      "art": [
+        ".OI...OI..",
+        ".OLI.OLI..",
+        ".OIIIIIIO.",
+        "OICOIOCIIO",
+        ".ODDDDDDO.",
+        ".OICCCCIO.",
+        ".OIIIIIIO.",
+        ".OI..I.IO.",
+        ".OO..OO.OO",
+        ".........."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.4,
+          "y": 3.8,
+          "w": 6.4,
+          "h": 2.0
+        },
+        "body": {
+          "x": 6.0,
+          "y": 9.0,
+          "w": 8.0,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 5.8,
+          "y": 11.2,
+          "spread": 2.8,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.0,
+          "y": 13.8,
+          "spread": 2.8,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "11": {
+      "id": 11,
+      "name": "번개고양이",
+      "el": "electric",
+      "hp": 41,
+      "atk": 14,
+      "def": 9,
+      "spd": 15,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          9,
+          31
+        ],
+        "def": [
+          3,
+          25
+        ]
+      },
+      "single": [
+        "sparkShot",
+        "voltFang",
+        "quickFang"
+      ],
+      "aoe": [
+        "shockWave",
+        "thunderNova"
+      ],
+      "extraPouch": [
+        "bite",
+        "starBreath"
+      ],
+      "pal": {
+        "O": "#1d1b12",
+        "Y": "#f5c724",
+        "L": "#fff08a",
+        "D": "#3d382a",
+        "C": "#ffffff"
+      },
+      "art": [
+        ".OY...OY..",
+        ".ODY.ODY..",
+        ".OYYYYYYO.",
+        "OYOCYOCYYO",
+        ".OYYDYYYO.",
+        "..OLLLLOO.",
+        ".OYYYYYYYO",
+        ".OY..YO.YO",
+        ".OO..OO.OO",
+        ".........."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.8,
+          "y": 4.4,
+          "w": 5.8,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.8,
+          "y": 9.8,
+          "w": 7.6,
+          "h": 3.4
+        },
+        "gloves": {
+          "x": 6.6,
+          "y": 11.6,
+          "spread": 3.0,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.4,
+          "y": 13.8,
+          "spread": 2.8,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "12": {
+      "id": 12,
+      "name": "금빛용",
+      "el": "dragon",
+      "hp": 54,
+      "atk": 16,
+      "def": 13,
+      "spd": 13,
+      "ivRange": {
+        "hp": [
+          10,
+          31
+        ],
+        "atk": [
+          10,
+          31
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "dragonClaw",
+        "flameSpear",
+        "voltFang"
+      ],
+      "aoe": [
+        "starBreath",
+        "thunderNova"
+      ],
+      "extraPouch": [
+        "lavaBurst",
+        "blizzard",
+        "darkPulse"
+      ],
+      "pal": {
+        "O": "#241b08",
+        "G": "#e3b228",
+        "Y": "#ffe875",
+        "R": "#d94a2b",
+        "C": "#fffbe0"
+      },
+      "art": [
+        ".OR....OR.",
+        "..OGGGGO..",
+        ".OGCOOCGO.",
+        ".OGGGGGGO.",
+        "OYGGGGGGYO",
+        "OYGCCCCGYO",
+        ".OGYYYYGO.",
+        "..OGGGGO..",
+        ".OOG..GOO.",
+        ".OOO..OOO."
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.9,
+          "y": 3.6,
+          "w": 5.8,
+          "h": 2.0
+        },
+        "body": {
+          "x": 7.4,
+          "y": 9.4,
+          "w": 6.6,
+          "h": 4.0
+        },
+        "gloves": {
+          "x": 7.2,
+          "y": 6.4,
+          "spread": 5.8,
+          "w": 2.4,
+          "h": 2.6
+        },
+        "legs": {
+          "x": 6.2,
+          "y": 13.7,
+          "spread": 2.6,
+          "w": 2.8,
+          "h": 1.8
+        }
+      }
+    }
+  }
+}

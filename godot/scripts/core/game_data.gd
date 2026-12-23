@@ -1,0 +1,139 @@
+extends Node
+## GameData 오토로드 — res://data/*.json 정적 데이터 로더.
+## 데이터는 index.html(HTML5 단일 파일 버전)에서 godot/tools/extract_data.py로 그대로 추출했다.
+## 씬/UI 코드는 여기 정의된 메서드와 시그널만 통해 데이터를 읽는다.
+
+signal data_loaded()
+
+const DATA_DIR := "res://data/"
+
+var species: Dictionary = {}
+var skills: Dictionary = {}
+var elements: Dictionary = {}
+## elements.json의 최상위 `strong`(공격속성 → 유리 방어속성 배열)과 `multipliers`(strong/resisted/neutral 배율).
+var element_strong: Dictionary = {}
+var element_multipliers: Dictionary = {}
+var towns: Dictionary = {}
+var harness: Dictionary = {}
+var fusion_ults: Dictionary = {}
+
+## 로드 실패 사유. 비어 있으면 정상.
+var load_errors: PackedStringArray = PackedStringArray()
+
+
+func _ready() -> void:
+	reload()
+
+
+func reload() -> void:
+	load_errors.clear()
+	species = _read_section("species.json", "species")
+	skills = _read_section("skills.json", "skills")
+	_load_elements()
+	towns = _read_section("towns.json", "towns")
+	harness = _load_json("harness.json")
+	fusion_ults = _load_json("fusion_ults.json")
+	data_loaded.emit()
+
+
+func _read_section(file_name: String, key: String) -> Dictionary:
+	return _read_key(_load_json(file_name), file_name, key)
+
+
+func _read_key(doc: Dictionary, file_name: String, key: String) -> Dictionary:
+	if not doc.has(key):
+		load_errors.append("%s: '%s' 섹션이 없습니다" % [file_name, key])
+		return {}
+	var section: Variant = doc[key]
+	if typeof(section) != TYPE_DICTIONARY:
+		load_errors.append("%s: '%s' 섹션이 Dictionary가 아닙니다" % [file_name, key])
+		return {}
+	return section
+
+
+func _load_elements() -> void:
+	## elements.json은 `elements`(9속성 메타) + `strong`(상성표) + `multipliers`(배율) 3개 키로 나뉘어 있다.
+	## 세 키를 모두 보관해야 element_multiplier()가 1.5 / 0.75 / 1.0을 정확히 돌려준다.
+	var doc: Dictionary = _load_json("elements.json")
+	if doc.is_empty():
+		elements = {}
+		element_strong = {}
+		element_multipliers = {}
+		return
+	elements = _read_key(doc, "elements.json", "elements")
+	element_strong = _read_key(doc, "elements.json", "strong")
+	element_multipliers = _read_key(doc, "elements.json", "multipliers")
+
+
+func _load_json(file_name: String) -> Dictionary:
+	var path := DATA_DIR + file_name
+	if not FileAccess.file_exists(path):
+		load_errors.append("%s 파일이 없습니다" % path)
+		return {}
+	var text := FileAccess.get_file_as_string(path)
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		load_errors.append("%s JSON 파싱 실패" % path)
+		return {}
+	return parsed
+
+
+# ---- 조회 헬퍼 ----
+
+func get_species(id: int) -> Dictionary:
+	return species.get(str(id), {})
+
+
+func get_skill(id: String) -> Dictionary:
+	return skills.get(id, {})
+
+
+func get_element(id: String) -> Dictionary:
+	return elements.get(id, {})
+
+
+func get_town(id: String) -> Dictionary:
+	return towns.get(id, {})
+
+
+func species_count() -> int:
+	return species.size()
+
+
+func skill_count() -> int:
+	return skills.size()
+
+
+func element_count() -> int:
+	return elements.size()
+
+
+func town_count() -> int:
+	return towns.size()
+
+
+func fusion_ult_count() -> int:
+	var table: Dictionary = fusion_ults.get("fusion", {})
+	return table.size()
+
+
+func mono_ult_count() -> int:
+	var table: Dictionary = fusion_ults.get("mono", {})
+	return table.size()
+
+
+func element_multiplier(attack_element: String, defend_element: String) -> float:
+	var atk_strong: Array = element_strong.get(attack_element, [])
+	if atk_strong.has(defend_element):
+		return float(element_multipliers.get("strong", 1.5))
+	var def_strong: Array = element_strong.get(defend_element, [])
+	if def_strong.has(attack_element):
+		return float(element_multipliers.get("resisted", 0.75))
+	return float(element_multipliers.get("neutral", 1.0))
+
+
+func get_harness_drop_rate(kind: String, grade: String) -> float:
+	## kind: "harness" 또는 "mon"
+	var rates: Dictionary = harness.get("dropRates", {})
+	var table: Dictionary = rates.get(kind, {})
+	return float(table.get(grade, 0.0))

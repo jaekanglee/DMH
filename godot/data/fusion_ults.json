@@ -1,0 +1,130 @@
+{
+  "meta": {
+    "source": "index.html :: FUSION_ULT_MAP / MONO_ULT_MAP / resolveFusionUlt() / fireFusionUltimate() / triggerAllySkill()",
+    "note": "index.html에는 SAME_EL_ULTS 상수명이 없고, 같은 속성 전용 궁극기는 MONO_ULT_MAP이 담당한다. 두 표를 fusion(서로 다른 두 속성)/mono(단일 속성)로 나눠 옮겼다.",
+    "fusion_count": 7,
+    "mono_count": 9
+  },
+  "fusion": {
+    "electric+water": {
+      "name": "감전 과부하",
+      "col1": "#facc15",
+      "col2": "#38bdf8",
+      "mult": 1.55,
+      "kind": "shock"
+    },
+    "fire+grass": {
+      "name": "업화 연소",
+      "col1": "#ef4444",
+      "col2": "#4ade80",
+      "mult": 1.5,
+      "kind": "burn"
+    },
+    "fire+ice": {
+      "name": "융해 증기",
+      "col1": "#f97316",
+      "col2": "#7dd3fc",
+      "mult": 1.52,
+      "kind": "steam"
+    },
+    "ice+water": {
+      "name": "절대 빙결",
+      "col1": "#38bdf8",
+      "col2": "#e0f2fe",
+      "mult": 1.48,
+      "kind": "frost"
+    },
+    "dark+dragon": {
+      "name": "심연 붕괴",
+      "col1": "#a855f7",
+      "col2": "#ec4899",
+      "mult": 1.62,
+      "kind": "abyss"
+    },
+    "fire+ground": {
+      "name": "용암 분출",
+      "col1": "#ef4444",
+      "col2": "#a16207",
+      "mult": 1.52,
+      "kind": "magma"
+    },
+    "electric+ice": {
+      "name": "초전도 폭발",
+      "col1": "#facc15",
+      "col2": "#67e8f9",
+      "mult": 1.54,
+      "kind": "super"
+    }
+  },
+  "mono": {
+    "fire": {
+      "name": "태양 폭발",
+      "col1": "#ef4444",
+      "col2": "#fde047"
+    },
+    "water": {
+      "name": "해일 쇄도",
+      "col1": "#2563eb",
+      "col2": "#7dd3fc"
+    },
+    "electric": {
+      "name": "천뢰 난타",
+      "col1": "#facc15",
+      "col2": "#ffffff"
+    },
+    "grass": {
+      "name": "대자연의 분노",
+      "col1": "#16a34a",
+      "col2": "#bef264"
+    },
+    "ice": {
+      "name": "블리자드",
+      "col1": "#06b6d4",
+      "col2": "#f0f9ff"
+    },
+    "ground": {
+      "name": "지각 변동",
+      "col1": "#92400e",
+      "col2": "#fcd34d"
+    },
+    "dark": {
+      "name": "영원한 밤",
+      "col1": "#581c87",
+      "col2": "#d8b4fe"
+    },
+    "dragon": {
+      "name": "용성군",
+      "col1": "#be185d",
+      "col2": "#fb7185"
+    },
+    "neutral": {
+      "name": "초광속 일섬",
+      "col1": "#e2e8f0",
+      "col2": "#facc15"
+    }
+  },
+  "fallbackResonance": {
+    "name": "원소 공명 폭발",
+    "mult": 1.42,
+    "kind": "resonance"
+  },
+  "monoFormula": {
+    "base": 1.25,
+    "perUnit": 0.14
+  },
+  "ultDamage": {
+    "powerBase": 45,
+    "powerPerUnit": 18,
+    "atkWeight": 0.9,
+    "powerWeight": 0.55,
+    "varianceMin": 0.92,
+    "varianceMax": 1.08,
+    "minDamage": 12
+  },
+  "partyGauge": {
+    "max": 100,
+    "singleSkillGain": 13,
+    "aoeSkillGain": 18,
+    "enemyHitGain": 8
+  }
+}

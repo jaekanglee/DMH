@@ -1,0 +1,121 @@
+{
+  "meta": {
+    "source": "index.html :: const TOWNS",
+    "count": 3,
+    "mapWidth": 72,
+    "mapHeight": 48,
+    "tileSize": 16,
+    "note": "좌표는 72x48 타일맵 기준 [x, y] 타일 좌표. discovered는 금빛마을(gold)만 true로 시작."
+  },
+  "towns": {
+    "gold": {
+      "id": "gold",
+      "name": "금빛마을",
+      "core": [
+        14,
+        33
+      ],
+      "heal": [
+        10,
+        30
+      ],
+      "shop": [
+        18,
+        30
+      ],
+      "app": [
+        14,
+        37
+      ],
+      "spawn": [
+        14,
+        34
+      ],
+      "waveLv": [
+        2,
+        4
+      ],
+      "pool": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "rewardMon": 1,
+      "rewardSlot": "head"
+    },
+    "harbor": {
+      "id": "harbor",
+      "name": "물결항구",
+      "core": [
+        57,
+        33
+      ],
+      "heal": [
+        53,
+        30
+      ],
+      "shop": [
+        61,
+        30
+      ],
+      "app": [
+        57,
+        37
+      ],
+      "spawn": [
+        57,
+        34
+      ],
+      "waveLv": [
+        4,
+        6
+      ],
+      "pool": [
+        2,
+        9,
+        10,
+        7
+      ],
+      "rewardMon": 4,
+      "rewardSlot": "body"
+    },
+    "highland": {
+      "id": "highland",
+      "name": "별빛고원",
+      "core": [
+        36,
+        10
+      ],
+      "heal": [
+        32,
+        8
+      ],
+      "shop": [
+        40,
+        8
+      ],
+      "app": [
+        36,
+        13
+      ],
+      "spawn": [
+        36,
+        11
+      ],
+      "waveLv": [
+        5,
+        8
+      ],
+      "pool": [
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "rewardMon": 10,
+      "rewardSlot": "gloves"
+    }
+  }
+}

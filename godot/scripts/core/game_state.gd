@@ -1,0 +1,367 @@
+extends Node
+## GameState 오토로드 — 진행 상태와 user://save.json 저장/불러오기.
+## HTML5 버전의 state(메타·플레이어·파티·가방·도감·거점·발견 마을·하네스 가방)를
+## 한 파일로 합쳤다. 필드 이름은 HTML5 버전과 1:1로 맞춰 이관 시 대조하기 쉽게 했다.
+
+signal gold_changed(amount: int)
+signal party_changed()
+signal town_discovered(town_id: String)
+signal base_claimed(town_id: String)
+signal harness_bag_changed()
+signal bag_changed()
+
+const SAVE_PATH := "user://save.json"
+const SAVE_VERSION := 1
+const START_GOLD := 400
+const START_TOWN_ID := "gold"
+const START_BAG := {"ball": 8, "potion": 4, "berry": 1, "scroll": 1}
+const MAX_HARNESS_BAG := 30
+const HARNESS_SLOT_ORDER := ["head", "body", "gloves", "legs"]
+const SKILL_SLOT_COUNTS := {"single": 3, "aoe": 2}
+
+var started: bool = false
+var gold: int = START_GOLD
+var tx: int = 0
+var ty: int = 0
+var dir: String = "down"
+
+## 파티/도감/가방/하네스 데이터는 index.html의 몬스터·하네스 딕셔너리 구조를 그대로 담는다.
+var party: Array[Dictionary] = []
+var bag: Dictionary = {"ball": 8, "potion": 4, "berry": 1, "scroll": 1}
+var dex: Dictionary = {"seen": {}, "caught": {}}
+var bases: Dictionary = {}
+var discovered: Dictionary = {"gold": true}
+var harness_bag: Array[Dictionary] = []
+
+
+func _ready() -> void:
+	new_game()
+
+
+func new_game() -> void:
+	started = false
+	gold = START_GOLD
+	dir = "down"
+	party.clear()
+	bag = START_BAG.duplicate(true)
+	dex = {"seen": {}, "caught": {}}
+	bases = {}
+	discovered = {"gold": true}
+	harness_bag.clear()
+	_place_at_town_spawn(START_TOWN_ID)
+	gold_changed.emit(gold)
+	party_changed.emit()
+	harness_bag_changed.emit()
+	bag_changed.emit()
+
+
+func _place_at_town_spawn(town_id: String) -> void:
+	var town: Dictionary = GameData.get_town(town_id)
+	var spawn: Array = town.get("spawn", [0, 0])
+	tx = int(spawn[0]) if spawn.size() >= 2 else 0
+	ty = int(spawn[1]) if spawn.size() >= 2 else 0
+
+
+# ---- 상태 변경 헬퍼 (시그널 포함) ----
+
+func add_gold(amount: int) -> void:
+	gold += amount
+	gold_changed.emit(gold)
+
+
+func spend_gold(amount: int) -> bool:
+	if amount < 0 or gold < amount:
+		return false
+	gold -= amount
+	gold_changed.emit(gold)
+	return true
+
+
+func add_mon(mon: Dictionary) -> void:
+	party.append(mon)
+	party_changed.emit()
+
+
+func discover_town(town_id: String) -> bool:
+	if discovered.get(town_id, false):
+		return false
+	discovered[town_id] = true
+	town_discovered.emit(town_id)
+	return true
+
+
+func claim_base(town_id: String) -> bool:
+	if bases.get(town_id, false):
+		return false
+	bases[town_id] = true
+	discover_town(town_id)
+	base_claimed.emit(town_id)
+	return true
+
+
+func add_harness(harness: Dictionary) -> void:
+	## index.html과 같이 최신 항목을 맨 앞에 넣고 MAX_HARNESS_BAG(30) 초과분은 버린다.
+	harness_bag.push_front(harness)
+	while harness_bag.size() > MAX_HARNESS_BAG:
+		harness_bag.pop_back()
+	harness_bag_changed.emit()
+
+
+func use_bag_item(item_id: String, count: int = 1) -> bool:
+	if count <= 0:
+		return false
+	var have := int(bag.get(item_id, 0))
+	if have < count:
+		return false
+	bag[item_id] = have - count
+	bag_changed.emit()
+	return true
+
+
+# ---- UI용 상태 변경 API (장비·스킬·소모품) ----
+
+func equip_harness(party_idx: int, slot: String, bag_idx: int) -> bool:
+	## 하네스 가방의 bag_idx 장비를 party_idx 몬스터의 slot에 장착한다.
+	## index.html openSlotEquipScreen(): 가방에서 꺼내고, 기존 장비는 가방 맨 뒤로 push.
+	if party_idx < 0 or party_idx >= party.size():
+		return false
+	if not HARNESS_SLOT_ORDER.has(slot):
+		return false
+	if bag_idx < 0 or bag_idx >= harness_bag.size():
+		return false
+	var picked: Dictionary = harness_bag[bag_idx]
+	if str(picked.get("slot", "")) != slot:
+		return false
+	var mon: Dictionary = party[party_idx]
+	var harness: Dictionary = _ensure_harness(mon)
+	var prev: Variant = harness.get(slot)
+	harness_bag.remove_at(bag_idx)
+	if typeof(prev) == TYPE_DICTIONARY:
+		var prev_item: Dictionary = prev
+		harness_bag.append(prev_item)
+	harness[slot] = picked
+	harness_bag_changed.emit()
+	party_changed.emit()
+	return true
+
+
+func unequip_harness(party_idx: int, slot: String) -> bool:
+	## index.html openSlotEquipScreen() 해제: 해제 장비는 가방 맨 앞으로 unshift.
+	## index.html은 해제 시 30개 한도를 막지 않는다 (한도는 add_harness 드롭 때만 적용).
+	if party_idx < 0 or party_idx >= party.size():
+		return false
+	if not HARNESS_SLOT_ORDER.has(slot):
+		return false
+	var mon: Dictionary = party[party_idx]
+	var harness: Variant = mon.get("harness")
+	if typeof(harness) != TYPE_DICTIONARY:
+		return false
+	var harness_dict: Dictionary = harness
+	var cur: Variant = harness_dict.get(slot)
+	if typeof(cur) != TYPE_DICTIONARY:
+		return false
+	var cur_item: Dictionary = cur
+	harness_dict[slot] = null
+	harness_bag.push_front(cur_item)
+	harness_bag_changed.emit()
+	party_changed.emit()
+	return true
+
+
+func swap_skill(party_idx: int, kind: String, idx: int, skill_id: String) -> bool:
+	## 스킬 주머니(pouch)의 skill_id를 kind("single"/"aoe")의 idx 슬롯에 장착한다.
+	## index.html openMonDetail(): 주머니 스킬만, 같은 kind 슬롯끼리만 교체하며 중복은 막지 않는다.
+	if party_idx < 0 or party_idx >= party.size():
+		return false
+	if not SKILL_SLOT_COUNTS.has(kind):
+		return false
+	if idx < 0 or idx >= int(SKILL_SLOT_COUNTS[kind]):
+		return false
+	var skill: Dictionary = GameData.get_skill(skill_id)
+	if skill.is_empty() or str(skill.get("kind", "")) != kind:
+		return false
+	var mon: Dictionary = party[party_idx]
+	if not _mon_pouch(mon).has(skill_id):
+		return false
+	var slots: Variant = mon.get(kind)
+	if typeof(slots) != TYPE_ARRAY:
+		return false
+	var slot_arr: Array = slots
+	if idx >= slot_arr.size():
+		return false
+	slot_arr[idx] = skill_id
+	mon[kind] = slot_arr
+	party_changed.emit()
+	return true
+
+
+func use_bag_item_on_lead(item_id: String) -> bool:
+	## index.html openBag() 소모품 탭: potion=선두 HP +35, berry=선두 HP 완전 회복,
+	## scroll=선두 신뢰도 +5 (gainTrust: Lv.5 이하 +1 보너스, 최대 100).
+	## index.html은 HP 만땅/기절 여부를 가리지 않고 소모한다. party가 비었을 때만 막는다.
+	if party.is_empty():
+		return false
+	if item_id != "potion" and item_id != "berry" and item_id != "scroll":
+		return false
+	if not use_bag_item(item_id, 1):
+		return false
+	var lead: Dictionary = party[0]
+	if item_id == "potion":
+		var max_hp := int(lead.get("maxHp", 0))
+		lead["hp"] = mini(max_hp, int(lead.get("hp", 0)) + 35)
+	elif item_id == "berry":
+		lead["hp"] = int(lead.get("maxHp", 0))
+	elif item_id == "scroll":
+		var trust := int(lead.get("trust", 0))
+		var bonus := 1 if int(lead.get("level", 99)) <= 5 else 0
+		lead["trust"] = mini(100, trust + 5 + bonus)
+	party_changed.emit()
+	return true
+
+
+func _ensure_harness(mon: Dictionary) -> Dictionary:
+	## index.html normalizeMon(): harness가 없으면 4슬롯 빈 딕셔너리로 보정.
+	var harness: Variant = mon.get("harness")
+	if typeof(harness) == TYPE_DICTIONARY:
+		return harness
+	var fresh: Dictionary = {"head": null, "body": null, "gloves": null, "legs": null}
+	mon["harness"] = fresh
+	return fresh
+
+
+func _mon_pouch(mon: Dictionary) -> Array:
+	## index.html normalizeMon(): pouch가 없으면 종족 기본 스킬(single+aoe+extraPouch)로 보정.
+	var pouch: Variant = mon.get("pouch")
+	if typeof(pouch) == TYPE_ARRAY:
+		var pouch_arr: Array = pouch
+		if not pouch_arr.is_empty():
+			return pouch_arr
+	var sp: Dictionary = GameData.get_species(int(mon.get("speciesId", 0)))
+	var derived: Array = []
+	for key in ["single", "aoe", "extraPouch"]:
+		var ids: Variant = sp.get(key, [])
+		if typeof(ids) != TYPE_ARRAY:
+			continue
+		for id in ids:
+			if not derived.has(id):
+				derived.append(id)
+	return derived
+
+
+func claimed_base_count() -> int:
+	var count := 0
+	for town_id in bases:
+		if bases[town_id]:
+			count += 1
+	return count
+
+
+# ---- 저장 / 불러오기 ----
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+
+func to_dict() -> Dictionary:
+	return {
+		"version": SAVE_VERSION,
+		"started": started,
+		"gold": gold,
+		"player": {"tx": tx, "ty": ty, "dir": dir},
+		"party": party,
+		"bag": bag,
+		"dex": dex,
+		"bases": bases,
+		"discovered": discovered,
+		"harness_bag": harness_bag,
+	}
+
+
+func save_game() -> bool:
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file == null:
+		push_warning("GameState: 저장 파일을 열 수 없습니다 (%s)" % SAVE_PATH)
+		return false
+	file.store_string(JSON.stringify(to_dict(), "\t"))
+	file.close()
+	return true
+
+
+func load_game() -> bool:
+	if not has_save():
+		return false
+	var text := FileAccess.get_file_as_string(SAVE_PATH)
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("GameState: 저장 파일을 해석할 수 없습니다 (%s)" % SAVE_PATH)
+		return false
+	from_dict(parsed)
+	return true
+
+
+func from_dict(raw: Dictionary) -> void:
+	## JSON.parse_string()은 숫자를 전부 float로 돌려주므로 정수값은 int로 되돌린 뒤 반영한다.
+	var data: Dictionary = _normalize_numbers(raw)
+	started = bool(data.get("started", false))
+	gold = int(data.get("gold", START_GOLD))
+	var player: Variant = data.get("player", {})
+	if typeof(player) == TYPE_DICTIONARY:
+		tx = int(player.get("tx", tx))
+		ty = int(player.get("ty", ty))
+		dir = str(player.get("dir", "down"))
+		if dir == "":
+			dir = "down"
+
+	party.clear()
+	for entry in data.get("party", []):
+		if typeof(entry) == TYPE_DICTIONARY:
+			party.append(entry)
+
+	var loaded_bag: Variant = data.get("bag", {})
+	if typeof(loaded_bag) == TYPE_DICTIONARY:
+		bag = loaded_bag
+	else:
+		bag = START_BAG.duplicate(true)
+
+	var loaded_dex: Variant = data.get("dex", {"seen": {}, "caught": {}})
+	dex = loaded_dex if typeof(loaded_dex) == TYPE_DICTIONARY else {"seen": {}, "caught": {}}
+
+	var loaded_bases: Variant = data.get("bases", {})
+	bases = loaded_bases if typeof(loaded_bases) == TYPE_DICTIONARY else {}
+
+	var loaded_discovered: Variant = data.get("discovered", {})
+	discovered = loaded_discovered if typeof(loaded_discovered) == TYPE_DICTIONARY else {}
+	discovered[START_TOWN_ID] = true
+	for town_id in bases:
+		if bases[town_id]:
+			discovered[town_id] = true
+
+	harness_bag.clear()
+	for entry in data.get("harness_bag", []):
+		if typeof(entry) == TYPE_DICTIONARY:
+			harness_bag.append(entry)
+
+	gold_changed.emit(gold)
+	party_changed.emit()
+	harness_bag_changed.emit()
+	bag_changed.emit()
+
+
+func _normalize_numbers(value: Variant) -> Variant:
+	## JSON 숫자(float) 중 정수값을 int로 복원한다. (예: 8.0 → 8)
+	if typeof(value) == TYPE_FLOAT:
+		var f: float = value
+		if is_finite(f) and f == floor(f):
+			return int(f)
+		return f
+	if typeof(value) == TYPE_DICTIONARY:
+		var out_dict: Dictionary = {}
+		for key in value:
+			out_dict[key] = _normalize_numbers(value[key])
+		return out_dict
+	if typeof(value) == TYPE_ARRAY:
+		var out_arr: Array = []
+		for item in value:
+			out_arr.append(_normalize_numbers(item))
+		return out_arr
+	return value

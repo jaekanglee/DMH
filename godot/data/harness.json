@@ -1,0 +1,167 @@
+{
+  "meta": {
+    "source": "index.html :: HARNESS_SLOTS / SLOT_ORDER / HARNESS_GRADE_RANK / HARNESS_PAL / HARNESS_DEFAULT_ANCHOR / rollHarness() / 디펜스 보상 블록",
+    "note": "하네스 슬롯 4종(머리·몸·장갑·다리), 등급 C<B<A<S, 등급별 드롭 확률과 옵션 롤 범위. anchor는 16x16 정규화 그리드."
+  },
+  "slots": {
+    "head": {
+      "label": "머리",
+      "icon": "🪖",
+      "baseName": "수호의 머리 하네스"
+    },
+    "body": {
+      "label": "몸",
+      "icon": "🦺",
+      "baseName": "수호의 몸통 하네스"
+    },
+    "gloves": {
+      "label": "장갑",
+      "icon": "🧤",
+      "baseName": "수호의 장갑 하네스"
+    },
+    "legs": {
+      "label": "다리",
+      "icon": "🥾",
+      "baseName": "수호의 다리 하네스"
+    }
+  },
+  "slotOrder": [
+    "head",
+    "body",
+    "gloves",
+    "legs"
+  ],
+  "gradeRank": {
+    "C": 0,
+    "B": 1,
+    "A": 2,
+    "S": 3
+  },
+  "gradePalette": {
+    "C": {
+      "main": "#9ca3af",
+      "dark": "#4b5563",
+      "light": "#e5e7eb",
+      "gem": "#d1d5db",
+      "glow": "rgba(229,231,235,0.22)"
+    },
+    "B": {
+      "main": "#34d399",
+      "dark": "#047857",
+      "light": "#d1fae5",
+      "gem": "#fde047",
+      "glow": "rgba(52,211,153,0.55)"
+    },
+    "A": {
+      "main": "#38bdf8",
+      "dark": "#0369a1",
+      "light": "#e0f2fe",
+      "gem": "#a78bfa",
+      "glow": "rgba(56,189,248,0.6)"
+    },
+    "S": {
+      "main": "#facc15",
+      "dark": "#b45309",
+      "light": "#fef9c3",
+      "gem": "#fb7185",
+      "glow": "rgba(250,204,21,0.75)"
+    }
+  },
+  "defaultAnchor": {
+    "head": {
+      "x": 8.0,
+      "y": 2.0,
+      "w": 9.0,
+      "h": 1.8
+    },
+    "body": {
+      "x": 8.0,
+      "y": 7.6,
+      "w": 8.0,
+      "h": 4.4
+    },
+    "gloves": {
+      "x": 8.0,
+      "y": 8.4,
+      "spread": 5.3,
+      "w": 2.8,
+      "h": 2.9
+    },
+    "legs": {
+      "x": 8.0,
+      "y": 12.6,
+      "spread": 2.75,
+      "w": 3.1,
+      "h": 2.7
+    }
+  },
+  "dropRates": {
+    "harness": {
+      "S": 0.8,
+      "A": 0.55,
+      "B": 0.32,
+      "C": 0.15
+    },
+    "mon": {
+      "S": 0.5,
+      "A": 0.3,
+      "B": 0.15,
+      "C": 0.05
+    }
+  },
+  "gradeScoreThresholds": {
+    "S": 85,
+    "A": 70,
+    "B": 52,
+    "C": 0
+  },
+  "rollFloor": {
+    "C": 0.0,
+    "B": 0.25,
+    "A": 0.5,
+    "S": 0.78
+  },
+  "ivGradeFloor": {
+    "C": 0.0,
+    "B": 0.2,
+    "A": 0.45,
+    "S": 0.72
+  },
+  "rollStats": {
+    "hp": {
+      "body": [
+        12,
+        42
+      ],
+      "other": [
+        4,
+        18
+      ]
+    },
+    "atk": {
+      "gloves": [
+        4,
+        14
+      ],
+      "other": [
+        1,
+        6
+      ]
+    },
+    "def": {
+      "head_or_legs": [
+        4,
+        14
+      ],
+      "other": [
+        1,
+        6
+      ]
+    }
+  },
+  "limits": {
+    "maxHarnessBag": 30,
+    "harnessMissGold": 40,
+    "fullPartyGold": 80
+  }
+}
