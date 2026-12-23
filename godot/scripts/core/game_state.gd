@@ -3,6 +3,8 @@ extends Node
 ## HTML5 버전의 state(메타·플레이어·파티·가방·도감·거점·발견 마을·하네스 가방)를
 ## 한 파일로 합쳤다. 필드 이름은 HTML5 버전과 1:1로 맞춰 이관 시 대조하기 쉽게 했다.
 
+const BattleRules := preload("res://scripts/battle/battle_rules.gd")
+
 signal gold_changed(amount: int)
 signal party_changed()
 signal town_discovered(town_id: String)
@@ -140,6 +142,10 @@ func equip_harness(party_idx: int, slot: String, bag_idx: int) -> bool:
 		var prev_item: Dictionary = prev
 		harness_bag.append(prev_item)
 	harness[slot] = picked
+	# index.html openSlotEquipScreen(): 착용 직후 syncMonStats(false) + saveGame(false).
+	# 스탯을 먼저 동기화한 뒤 시그널을 보내 UI가 갱신된 HP·maxHp·atk·def·spd를 바로 표시하게 한다.
+	BattleRules.sync_mon_stats(mon, false)
+	save_game()
 	harness_bag_changed.emit()
 	party_changed.emit()
 	return true
@@ -163,6 +169,9 @@ func unequip_harness(party_idx: int, slot: String) -> bool:
 	var cur_item: Dictionary = cur
 	harness_dict[slot] = null
 	harness_bag.push_front(cur_item)
+	# index.html openSlotEquipScreen(): 해제 직후 syncMonStats(false) + saveGame(false).
+	BattleRules.sync_mon_stats(mon, false)
+	save_game()
 	harness_bag_changed.emit()
 	party_changed.emit()
 	return true
