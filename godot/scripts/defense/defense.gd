@@ -1,0 +1,535 @@
+extends Control
+## 실시간 탑다운 타운 디펜스 — index.html startDefense · spawnRaider · stepDefense 이식.
+##
+## · 코어 HP 120 · 코어 주위 링 6자리에 파티 앞 최대 6마리 자동 배치
+## · 웨이브 7 + 보유 거점 수×2 (즉시 2마리, 이후 1.05~1.75초 간격)
+## · 적: maxHp = round(55 + lv×16) · 속도 12~16 · 코어 10m 이내 도달 시 코어 피해 8 + lv×2 후 소멸
+## · 4방향(상·하·좌·우) 외곽 등장 + 붉게 점멸하는 쉐브론 경고
+## · 수비 자동 시전: 초 단위 쿨타임 = 스킬 cd × 0.72 · 적 2마리 이상이면 42% 확률로 범위 스킬
+## · 지휘 스킬: 반경 78 · 모든 습격 적 HP -24 (적이 있을 때만, 사용 횟수는 평가 반영) · 1x/2x 배속
+## · 평가(0~100): HP 35 + 최소 침범 거리 25 + 시간 20 + 스킬 절제 20 → S/A/B/C
+## · 보상: 골드 · 파티 EXP +24/신뢰도 +2 · 등급별 확률 하네스 드롭(미드롭 +40G) · 수호 도트몬 합류(파티 6마리↑ +80G)
+## 결과는 defense_finished(result)로 Main에 알린다.
+
+signal defense_finished(result: Dictionary)
+
+const BattleRules := preload("res://scripts/battle/battle_rules.gd")
+const UnitViewScript := preload("res://scripts/battle/unit_view.gd")
+const DefenseFieldScript := preload("res://scripts/defense/defense_field.gd")
+const UiKit := preload("res://scripts/ui/ui_style.gd")
+
+const CORE_X := 80.0
+const CORE_Y := 68.0
+const CORE_HP := 120.0
+const CORE_HIT_RADIUS := 10.0
+const FIELD_SCALE := 1.9
+const RING_POS := [[56.0, 56.0], [104.0, 56.0], [56.0, 88.0], [104.0, 88.0], [80.0, 44.0], [80.0, 98.0]]
+const MAX_DEFENDERS := 6
+const WAVE_BASE := 7
+const WAVE_PER_BASE := 2
+const DEFENDER_CD_SCALE := 0.72
+const AOE_CHANCE := 0.42
+const COMMAND_RADIUS := 78.0
+const COMMAND_DAMAGE := 24.0
+const INITIAL_SPAWN_TIMER := 0.4
+const DEFENDER_SCALE := 0.27
+const RAIDER_SCALE := 0.3125
+
+## Main이 씬을 만들고 add_child 하기 전에 지정한다.
+var town_id: String = "gold"
+
+var town: Dictionary = {}
+var core_hp: float = CORE_HP
+var core_max: float = CORE_HP
+var defenders: Array[Dictionary] = []
+var enemies: Array[Dictionary] = []
+var effects: Array[Dictionary] = []
+var to_spawn: int = 0
+var spawned: int = 0
+var killed: int = 0
+var wave_total: int = 0
+var spawn_timer: float = INITIAL_SPAWN_TIMER
+var speed: int = 1
+var finished: bool = false
+var elapsed: float = 0.0
+var min_dist: float = 90.0
+var skill_uses: int = 0
+
+var _anim_t: float = 0.0
+var _field = null
+var _chip_wave: Label = null
+var _chip_core: Label = null
+var _chip_skill: Label = null
+var _info_label: Label = null
+var _speed_btn: Button = null
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	town = GameData.get_town(town_id)
+	if town.is_empty():
+		town_id = "gold"
+		town = GameData.get_town("gold")
+
+	var bg := ColorRect.new()
+	bg.color = Color("#1d3f22")
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	# 필드(논리 좌표계: 코어 80,68 → 화면 중앙 (뷰포트 폭/2, 160))
+	_field = DefenseFieldScript.new()
+	var vp := get_viewport_rect().size
+	var core_screen := Vector2(vp.x * 0.5, 160.0)
+	_field.position = core_screen - Vector2(CORE_X, CORE_Y) * FIELD_SCALE
+	_field.scale = Vector2(FIELD_SCALE, FIELD_SCALE)
+	add_child(_field)
+	_field.effects = effects
+
+	_build_hud()
+	_start_defense()
+
+
+func _build_hud() -> void:
+	# 상단 중앙: 방어 진행 · 코어 HP · 스킬 사용 횟수 칩
+	var top_bar := HBoxContainer.new()
+	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_bar.add_theme_constant_override("separation", 6)
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top_bar)
+	top_bar.anchor_left = 0.0
+	top_bar.anchor_right = 1.0
+	top_bar.anchor_top = 0.0
+	top_bar.anchor_bottom = 0.0
+	top_bar.offset_left = 0.0
+	top_bar.offset_right = 0.0
+	top_bar.offset_top = 6.0
+	top_bar.offset_bottom = 30.0
+
+	var chip_bg := Color(0.063, 0.086, 0.11, 0.78)
+	_chip_wave = _make_chip(top_bar, chip_bg, UiKit.COLOR_BORDER_SOFT, UiKit.COLOR_TEXT)
+	_chip_core = _make_chip(top_bar, chip_bg, Color(0.98, 0.8, 0.08, 0.55), UiKit.COLOR_GOLD_SOFT)
+	_chip_skill = _make_chip(top_bar, chip_bg, Color(0.22, 0.74, 0.97, 0.5), UiKit.COLOR_CYAN_SOFT)
+
+	# 하단 바: 최소 침범 거리 · 경과 시간 + 지휘 스킬 · 배속
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 6)
+	add_child(bottom)
+	bottom.anchor_left = 0.0
+	bottom.anchor_right = 1.0
+	bottom.anchor_top = 1.0
+	bottom.anchor_bottom = 1.0
+	bottom.offset_left = 8.0
+	bottom.offset_right = -8.0
+	bottom.offset_top = -36.0
+	bottom.offset_bottom = -6.0
+
+	var info_panel := PanelContainer.new()
+	info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_panel.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_FAINT, 1, 10, chip_bg, 8, 3))
+	info_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(info_panel)
+	_info_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT_MUTED)
+	_info_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_panel.add_child(_info_label)
+
+	var command_btn := UiKit.make_button("지휘 스킬", true)
+	command_btn.add_theme_font_size_override("font_size", 10)
+	command_btn.custom_minimum_size = Vector2(78, 26)
+	command_btn.pressed.connect(_use_command_skill)
+	bottom.add_child(command_btn)
+
+	_speed_btn = UiKit.make_button("1x")
+	_speed_btn.add_theme_font_size_override("font_size", 10)
+	_speed_btn.custom_minimum_size = Vector2(42, 26)
+	_speed_btn.pressed.connect(_toggle_speed)
+	bottom.add_child(_speed_btn)
+
+
+func _make_chip(parent: HBoxContainer, bg: Color, border: Color, text_col: Color) -> Label:
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_theme_stylebox_override("panel", UiKit.style_box(border, 1, 10, bg, 8, 3))
+	parent.add_child(pill)
+	var label := UiKit.make_label("", 10, text_col)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(label)
+	return label
+
+
+func _start_defense() -> void:
+	## index.html startDefense(): 수비 6자리 배치 + 웨이브 수 + 즉시 2마리 선스폰.
+	var count := mini(MAX_DEFENDERS, GameState.party.size())
+	for i in range(count):
+		var m: Dictionary = GameState.party[i]
+		BattleRules.normalize_mon(m)
+		var pos: Array = RING_POS[i]
+		var d := {
+			"mon": m,
+			"x": float(pos[0]),
+			"y": float(pos[1]),
+			"cd": 0.2 + float(i) * 0.12,
+			"pulse": 0.0,
+			"view": null,
+		}
+		var v = UnitViewScript.new()
+		_field.add_child(v)
+		v.position = Vector2(d["x"], d["y"])
+		v.shadow_size = Vector2(13.0, 5.5)
+		v.shadow_y = 11.0
+		v.hp_offset_y = -20.0
+		v.setup(m, DEFENDER_SCALE, 1, false)
+		d["view"] = v
+		defenders.append(d)
+
+	wave_total = WAVE_BASE + GameState.claimed_base_count() * WAVE_PER_BASE
+	to_spawn = wave_total
+	spawned = 0
+	killed = 0
+	core_hp = CORE_HP
+	core_max = CORE_HP
+	spawn_timer = INITIAL_SPAWN_TIMER
+	elapsed = 0.0
+	min_dist = 90.0
+	skill_uses = 0
+	for i in range(2):
+		if to_spawn > 0:
+			_spawn_raider()
+			to_spawn -= 1
+	_update_hud_numbers()
+
+
+func _spawn_raider() -> void:
+	## index.html spawnRaider(): 상·하·좌·우 4방향 외곽 등장.
+	var pool: Array = town.get("pool", [4, 5, 6, 7])
+	var wl: Array = town.get("waveLv", [2, 4])
+	var sp_id := int(pool[randi() % pool.size()])
+	var lv := BattleRules.rand_int(int(wl[0]), int(wl[1]))
+	var side := randi() % 4
+	var x := CORE_X
+	var y := CORE_Y
+	if side == 0:
+		x = CORE_X + float(BattleRules.rand_int(-28, 28))
+		y = -18.0
+	elif side == 1:
+		x = CORE_X + float(BattleRules.rand_int(-28, 28))
+		y = 152.0
+	elif side == 2:
+		x = -18.0
+		y = CORE_Y + float(BattleRules.rand_int(-24, 24))
+	else:
+		x = 178.0
+		y = CORE_Y + float(BattleRules.rand_int(-24, 24))
+	var max_hp := int(round(55.0 + float(lv) * 16.0))
+	var sp: Dictionary = GameData.get_species(sp_id)
+	var el := str(sp.get("el", "neutral"))
+	var e := {
+		"speciesId": sp_id,
+		"el": el,
+		"level": lv,
+		"x": x,
+		"y": y,
+		"hp": max_hp,
+		"maxHp": max_hp,
+		"speed": 12.0 + randf() * 4.0,
+		"hitFlash": 0.0,
+		"view": null,
+	}
+	var v = UnitViewScript.new()
+	_field.add_child(v)
+	v.position = Vector2(x, y)
+	v.ally = false
+	v.hp_width = 24.0
+	v.hp_height = 4.0
+	v.hp_offset_y = -20.0
+	v.hp_fixed_color = Color(1.0, 0.302, 0.302, 1.0)  # #ff4d4d
+	v.shadow_size = Vector2(13.0, 5.5)
+	v.shadow_y = 11.0
+	v.setup(e, RAIDER_SCALE, 1, true)
+	e["view"] = v
+	enemies.append(e)
+	spawned += 1
+
+
+func _process(delta: float) -> void:
+	_anim_t += delta
+	_field.anim_t = _anim_t
+	_field.core_hp_ratio = core_hp / maxf(1.0, core_max)
+	_field.queue_redraw()
+	if finished:
+		return
+	var dt := delta * float(speed)
+
+	# 웨이브 스폰 (1.05~1.75초 간격)
+	if to_spawn > 0:
+		spawn_timer -= dt
+		if spawn_timer <= 0.0:
+			_spawn_raider()
+			to_spawn -= 1
+			spawn_timer = 1.05 + randf() * 0.7
+
+	# 경과 시간 · 적 이동 · 코어 피해
+	elapsed += dt
+	for i in range(enemies.size() - 1, -1, -1):
+		var e: Dictionary = enemies[i]
+		if float(e["hitFlash"]) > 0.0:
+			e["hitFlash"] = maxf(0.0, float(e["hitFlash"]) - dt)
+		var dx := CORE_X - float(e["x"])
+		var dy := CORE_Y - float(e["y"])
+		var dist := sqrt(dx * dx + dy * dy)
+		if dist < 0.001:
+			dist = 1.0
+		if dist < min_dist:
+			min_dist = dist
+		if dist < CORE_HIT_RADIUS:
+			core_hp -= 8.0 + float(e["level"]) * 2.0
+			_remove_enemy_at(i, false)
+		else:
+			e["x"] = float(e["x"]) + (dx / dist) * float(e["speed"]) * dt
+			e["y"] = float(e["y"]) + (dy / dist) * float(e["speed"]) * dt
+			var v = e.get("view")
+			if v != null and is_instance_valid(v):
+				v.position = Vector2(float(e["x"]), float(e["y"]))
+				v.refresh_hp()
+
+	# 수비 몬스터 자동 시전
+	for d in defenders:
+		if float(d["pulse"]) > 0.0:
+			d["pulse"] = maxf(0.0, float(d["pulse"]) - dt)
+		d["cd"] = float(d["cd"]) - dt
+		if float(d["cd"]) <= 0.0 and not enemies.is_empty():
+			_defender_cast(d)
+
+	# 쓰러뜨린 적 정리
+	for i in range(enemies.size() - 1, -1, -1):
+		if float(enemies[i]["hp"]) <= 0.0:
+			_remove_enemy_at(i, true)
+
+	# 이펙트 수명
+	for i in range(effects.size() - 1, -1, -1):
+		effects[i]["t"] = float(effects[i]["t"]) - dt
+		if float(effects[i]["t"]) <= 0.0:
+			effects.remove_at(i)
+
+	_update_hud_numbers()
+
+	# 승패 판정
+	if core_hp <= 0.0:
+		_finish_lose()
+	elif to_spawn == 0 and enemies.is_empty():
+		_finish_win()
+
+
+func _remove_enemy_at(i: int, was_killed: bool) -> void:
+	if i < 0 or i >= enemies.size():
+		return
+	var e: Dictionary = enemies[i]
+	var v = e.get("view")
+	if v != null and is_instance_valid(v):
+		v.queue_free()
+	enemies.remove_at(i)
+	if was_killed:
+		killed += 1
+
+
+func _defender_cast(d: Dictionary) -> void:
+	## index.html stepDefense() 수비 자동 시전: 최근접 적, 2마리 이상이면 42% 확률로 범위 스킬.
+	var target_idx := 0
+	var min_d := 99999.0
+	for i in range(enemies.size()):
+		var e: Dictionary = enemies[i]
+		var dd := Vector2(float(e["x"]) - float(d["x"]), float(e["y"]) - float(d["y"])).length()
+		if dd < min_d:
+			min_d = dd
+			target_idx = i
+	var mon: Dictionary = d["mon"]
+	var use_aoe: bool = enemies.size() >= 2 and randf() < AOE_CHANCE
+	var pool: Array = mon.get("aoe", []) if use_aoe else mon.get("single", [])
+	if pool.is_empty():
+		pool = mon.get("single", []) if not (mon.get("single", []) as Array).is_empty() else ["tackle"]
+	var sk_id := str(pool[randi() % pool.size()])
+	var sk: Dictionary = GameData.get_skill(sk_id)
+	var col := _el_color(str(sk.get("el", "neutral")))
+	d["cd"] = (float(sk.get("cd", 2.4)) if not sk.is_empty() else 2.4) * DEFENDER_CD_SCALE
+	d["pulse"] = 0.25
+	var dv = d.get("view")
+	if dv != null and is_instance_valid(dv):
+		dv.hop(-4.0, 0.1)
+
+	var target: Dictionary = enemies[target_idx]
+	var power := float(sk.get("power", 20))
+	var kind := str(sk.get("kind", "single"))
+	var el := str(sk.get("el", "neutral"))
+	if kind == "aoe":
+		var r := float(sk.get("radius", 46))
+		effects.append({"type": "aoe", "x": float(target["x"]), "y": float(target["y"]), "r": r, "col": col, "t": 0.32})
+		for e in enemies:
+			var dd := Vector2(float(e["x"]) - float(target["x"]), float(e["y"]) - float(target["y"])).length()
+			if dd <= r:
+				var mult: float = GameData.element_multiplier(el, str(e["el"]))
+				var dmg := maxf(4.0, float(round((float(mon.get("atk", 5)) * 0.9 + power * 0.42) * mult)))
+				e["hp"] = float(e["hp"]) - dmg
+				e["hitFlash"] = 0.14
+				_flash_enemy(e)
+	else:
+		effects.append({"type": "line", "x1": float(d["x"]), "y1": float(d["y"]), "x2": float(target["x"]), "y2": float(target["y"]), "col": col, "t": 0.2})
+		var mult2: float = GameData.element_multiplier(el, str(target["el"]))
+		var dmg2 := maxf(5.0, float(round((float(mon.get("atk", 5)) * 1.15 + power * 0.5) * mult2)))
+		target["hp"] = float(target["hp"]) - dmg2
+		target["hitFlash"] = 0.14
+		_flash_enemy(target)
+
+
+func _flash_enemy(e: Dictionary) -> void:
+	var v = e.get("view")
+	if v != null and is_instance_valid(v):
+		v.flash(0.14)
+		v.refresh_hp()
+
+
+func _el_color(el_id: String) -> Color:
+	var info: Dictionary = GameData.get_element(el_id)
+	return Color.from_string(str(info.get("color", "#7d8590")), UiKit.COLOR_TEXT_DIM)
+
+
+func _use_command_skill() -> void:
+	## 지휘 스킬: 적이 1마리 이상일 때만 발동 · 코어 주변 반경 78 안의 모든 습격 적 HP -24 · 사용 횟수 기록.
+	## (MIGRATION_SPEC §3.3: 반경 78 안의 모든 습격 적 -24)
+	if finished or enemies.is_empty():
+		return
+	skill_uses += 1
+	effects.append({"type": "aoe", "x": CORE_X, "y": CORE_Y, "r": COMMAND_RADIUS, "col": Color("#ffd447"), "t": 0.35})
+	for e in enemies:
+		var dd := Vector2(float(e["x"]) - CORE_X, float(e["y"]) - CORE_Y).length()
+		if dd <= COMMAND_RADIUS:
+			e["hp"] = float(e["hp"]) - COMMAND_DAMAGE
+			e["hitFlash"] = 0.2
+			_flash_enemy(e)
+	_update_hud_numbers()
+
+
+func _toggle_speed() -> void:
+	if finished:
+		return
+	speed = 2 if speed == 1 else 1
+	if _speed_btn != null:
+		_speed_btn.text = "%dx" % speed
+
+
+func _update_hud_numbers() -> void:
+	if _chip_wave != null:
+		_chip_wave.text = "%s 방어 · %d/%d" % [str(town.get("name", town_id)), killed, wave_total]
+	if _chip_core != null:
+		_chip_core.text = "코어 %d/%d" % [maxi(0, int(round(core_hp))), int(core_max)]
+	if _chip_skill != null:
+		_chip_skill.text = "스킬 %d회" % skill_uses
+	if _info_label != null:
+		_info_label.text = "최소침범 %dm · %.0f초" % [int(round(min_dist)), elapsed]
+
+
+# ---- 평가 & 보상 ----
+
+func _finish_win() -> void:
+	## index.html 승리 블록: 점수/등급 → 골드·경험치·신뢰도 → 확률 하네스 드롭 → 확률 수호 도트몬.
+	if finished:
+		return
+	finished = true
+	var tname := str(town.get("name", town_id))
+
+	# Quality Score (0~100): HP 35 + 최소 침범 거리 25 + 시간 20 + 스킬 절제 20
+	var hp_ratio := maxf(0.0, core_hp / core_max)
+	var hp_score := int(round(hp_ratio * 35.0))
+	var dist_score := int(round(clampf((min_dist - 8.0) / 48.0, 0.0, 1.0) * 25.0))
+	var time_score := int(round(clampf((48.0 - elapsed) / 34.0, 0.0, 1.0) * 20.0))
+	var skill_score := int(round(maxf(0.0, 20.0 - float(skill_uses) * 5.0)))
+	var total_score := hp_score + dist_score + time_score + skill_score
+	var thresholds: Dictionary = GameData.harness.get("gradeScoreThresholds", {"S": 85, "A": 70, "B": 52, "C": 0})
+	var grade := "C"
+	if total_score >= int(thresholds.get("S", 85)):
+		grade = "S"
+	elif total_score >= int(thresholds.get("A", 70)):
+		grade = "A"
+	elif total_score >= int(thresholds.get("B", 52)):
+		grade = "B"
+
+	var reward := int(round((150.0 + float(wave_total) * 18.0) * (1.0 + float(total_score) / 150.0)))
+	GameState.add_gold(reward)
+	for m in GameState.party:
+		BattleRules.add_exp(m, 24)
+		BattleRules.gain_trust(m, 2)
+		BattleRules.process_level_ups(m)
+	GameState.party_changed.emit()
+
+	# 확률적 하네스 드롭 (등급별 S 80% · A 55% · B 32% · C 15%)
+	var harness_rate: float = GameData.get_harness_drop_rate("harness", grade)
+	var harness_msg := ""
+	if randf() < harness_rate:
+		var slot: String = str(BattleRules.SLOT_ORDER[randi() % BattleRules.SLOT_ORDER.size()])
+		var new_h := BattleRules.roll_harness(slot, grade, tname)
+		GameState.add_harness(new_h)
+		var slot_meta: Dictionary = GameData.harness.get("slots", {}).get(slot, {})
+		harness_msg = "✨ 하네스 획득! [%s] %s (%s: 생+%d 공+%d 방+%d)" % [
+			grade, str(new_h.get("name", "")), str(slot_meta.get("label", slot)),
+			int(new_h.get("hp", 0)), int(new_h.get("atk", 0)), int(new_h.get("def", 0))
+		]
+	else:
+		GameState.add_gold(40)
+		harness_msg = "하네스 미드롭 (%d%% 확률) · 위로금 +40G" % int(round(harness_rate * 100.0))
+
+	# 확률적 수호 도트몬 합류 (S 50% · A 30% · B 15% · C 5%) · 파티 6마리 이상이면 +80G
+	var mon_rate: float = GameData.get_harness_drop_rate("mon", grade)
+	var mon_msg := ""
+	if GameState.party.size() >= 6:
+		GameState.add_gold(80)
+		mon_msg = "파티가 가득 차서 골드 보너스 +80G 지급!"
+	elif randf() < mon_rate:
+		var reward_mon_id := int(town.get("rewardMon", 1))
+		var wl: Array = town.get("waveLv", [2, 4])
+		var g_mon := BattleRules.make_guardian_mon(reward_mon_id, maxi(2, int(wl[0])), grade)
+		GameState.add_mon(g_mon)
+		if typeof(GameState.dex.get("caught")) != TYPE_DICTIONARY:
+			GameState.dex["caught"] = {}
+		GameState.dex["caught"][str(reward_mon_id)] = true
+		mon_msg = "🎉 수호 도트몬 [%s] 합류! (%s등급 개체값 보정)" % [str(g_mon.get("name", "")), grade]
+	else:
+		mon_msg = "수호 도트몬은 이번엔 발걸음을 돌렸어요 (%d%% 확률)" % int(round(mon_rate * 100.0))
+
+	GameState.save_game()
+	var lines := [
+		"%s 방어 성공! [평가 %s등급 · %d점]" % [tname, grade, total_score],
+		"HP %d/35 · 침범방지 %d/25 · 속도 %d/20 · 절제 %d/20" % [hp_score, dist_score, time_score, skill_score],
+		harness_msg,
+		"%s · +%dG" % [mon_msg, reward],
+	]
+	defense_finished.emit({
+		"result": "win",
+		"town_id": town_id,
+		"town_name": tname,
+		"grade": grade,
+		"score": total_score,
+		"hp_score": hp_score,
+		"dist_score": dist_score,
+		"time_score": time_score,
+		"skill_score": skill_score,
+		"reward": reward,
+		"harness_msg": harness_msg,
+		"mon_msg": mon_msg,
+		"next_raid_delay": float(BattleRules.rand_int(30, 52)),
+		"lines": lines,
+	})
+
+
+func _finish_lose() -> void:
+	if finished:
+		return
+	finished = true
+	defense_finished.emit({
+		"result": "lose",
+		"town_id": town_id,
+		"town_name": str(town.get("name", town_id)),
+		"next_raid_delay": float(BattleRules.rand_int(28, 45)),
+		"lines": ["거점이 뚫렸지만 마을 사람들이 도와줬어요! 파트너를 키워 다시 막아 봅시다."],
+	})
