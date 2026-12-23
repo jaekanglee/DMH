@@ -517,7 +517,7 @@ func _finish_win() -> void:
 		var new_h := BattleRules.roll_harness(slot, grade, tname)
 		GameState.add_harness(new_h)
 		var slot_meta: Dictionary = GameData.harness.get("slots", {}).get(slot, {})
-		harness_msg = "✨ 하네스 획득! [%s] %s (%s: 생+%d 공+%d 방+%d)" % [
+		harness_msg = "하네스 획득! [%s] %s (%s: 생+%d 공+%d 방+%d)" % [
 			grade, str(new_h.get("name", "")), str(slot_meta.get("label", slot)),
 			int(new_h.get("hp", 0)), int(new_h.get("atk", 0)), int(new_h.get("def", 0))
 		]
@@ -539,7 +539,7 @@ func _finish_win() -> void:
 		if typeof(GameState.dex.get("caught")) != TYPE_DICTIONARY:
 			GameState.dex["caught"] = {}
 		GameState.dex["caught"][str(reward_mon_id)] = true
-		mon_msg = "🎉 수호 도트몬 [%s] 합류! (%s등급 개체값 보정)" % [str(g_mon.get("name", "")), grade]
+		mon_msg = "수호 도트몬 [%s] 합류! (%s등급 개체값 보정)" % [str(g_mon.get("name", "")), grade]
 	else:
 		mon_msg = "수호 도트몬은 이번엔 발걸음을 돌렸어요 (%d%% 확률)" % int(round(mon_rate * 100.0))
 

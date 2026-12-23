@@ -568,7 +568,7 @@ func _try_catch() -> void:
 			tv.visible = false
 			tv.refresh_hp()
 		GameState.save_game()
-		_toast("✨ %s 테이밍 성공! (덱 %d마리)" % [str(tmon.get("name", "몬스터")), GameState.party.size()])
+		_toast("%s 테이밍 성공! (덱 %d마리)" % [str(tmon.get("name", "몬스터")), GameState.party.size()])
 		_check_battle_outcome()
 		if finished:
 			return
@@ -742,7 +742,7 @@ func _build_deploy_ui() -> void:
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 8)
 	column.add_child(title_row)
-	var title := UiKit.make_label("⚔️ 야생 조우! 전황 확인 & 파티 편성", 14, UiKit.COLOR_GOLD)
+	var title := UiKit.make_label("야생 조우! 전황 확인 & 파티 편성", 14, UiKit.COLOR_GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(title)
@@ -764,7 +764,7 @@ func _build_deploy_ui() -> void:
 	var left_col := VBoxContainer.new()
 	left_col.add_theme_constant_override("separation", 4)
 	left.add_child(left_col)
-	left_col.add_child(UiKit.make_label("👾 출현 적군 (%d마리)" % enemies.size(), 10, Color("#fca5a5")))
+	left_col.add_child(UiKit.make_label("출현 적군 (%d마리)" % enemies.size(), 10, Color("#fca5a5")))
 	var e_grid := GridContainer.new()
 	e_grid.columns = 3
 	e_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -782,7 +782,7 @@ func _build_deploy_ui() -> void:
 	var right_col := VBoxContainer.new()
 	right_col.add_theme_constant_override("separation", 4)
 	right.add_child(right_col)
-	right_col.add_child(UiKit.make_label("🛡️ 내 출전 파티 편성 (%d/5 · 탭해서 선택/해제)" % picked_idxs.size(), 10, UiKit.COLOR_GOLD_SOFT))
+	right_col.add_child(UiKit.make_label("내 출전 파티 편성 (%d/5 · 탭해서 선택/해제)" % picked_idxs.size(), 10, UiKit.COLOR_GOLD_SOFT))
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -877,7 +877,7 @@ func _make_deploy_party_card(party_idx: int) -> PanelContainer:
 	top.add_theme_constant_override("separation", 3)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(top)
-	var name_label := UiKit.make_label("%s%s Lv.%d" % ["✓ " if picked else "", str(mon.get("name", "?")), int(mon.get("level", 1))],
+	var name_label := UiKit.make_label("%s%s Lv.%d" % ["▶ " if picked else "", str(mon.get("name", "?")), int(mon.get("level", 1))],
 		9, UiKit.COLOR_TEXT)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -933,7 +933,7 @@ func _build_combat_ui() -> void:
 			living_e += 1
 	var chip := _make_skin_panel(UiKit.COLOR_BORDER_FAINT, Color(0.063, 0.086, 0.11, 0.72))
 	chip.position = Vector2(8.0, 6.0)
-	var chip_label := UiKit.make_label("⚔️ 야생 전투 · 적 %d마리 생존" % living_e, 10, UiKit.COLOR_TEXT)
+	var chip_label := UiKit.make_label("야생 전투 · 적 %d마리 생존" % living_e, 10, UiKit.COLOR_TEXT)
 	chip.add_child(chip_label)
 	_ui_root.add_child(chip)
 
@@ -959,7 +959,7 @@ func _build_combat_ui() -> void:
 	var gauge_row := HBoxContainer.new()
 	gauge_row.add_theme_constant_override("separation", 5)
 	column.add_child(gauge_row)
-	_gauge_label = UiKit.make_label("⚡ %d%%" % int(round(party_gauge)), 10, UiKit.COLOR_GOLD)
+	_gauge_label = UiKit.make_label("%d%%" % int(round(party_gauge)), 10, UiKit.COLOR_GOLD)
 	_gauge_label.custom_minimum_size = Vector2(42, 0)
 	gauge_row.add_child(_gauge_label)
 	_gauge_bar = UiKit.make_bar(party_gauge, _gauge_max(), UiKit.COLOR_GOLD, 8.0)
@@ -975,7 +975,7 @@ func _build_combat_ui() -> void:
 	speed_btn.add_theme_font_size_override("font_size", 10)
 	speed_btn.pressed.connect(_toggle_speed)
 	gauge_row.add_child(speed_btn)
-	var ball_btn := UiKit.make_button("🔮 볼(%d)" % int(GameState.bag.get("ball", 0)))
+	var ball_btn := UiKit.make_button("볼(%d)" % int(GameState.bag.get("ball", 0)))
 	ball_btn.add_theme_font_size_override("font_size", 10)
 	ball_btn.pressed.connect(_try_catch)
 	gauge_row.add_child(ball_btn)
@@ -1168,7 +1168,7 @@ func _build_ult_select_ui() -> void:
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 8)
 	column.add_child(title_row)
-	var title := UiKit.make_label("🌟 합동 궁극기 조합 선택", 14, UiKit.COLOR_GOLD)
+	var title := UiKit.make_label("합동 궁극기 조합 선택", 14, UiKit.COLOR_GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
 	var back_btn := UiKit.make_button("취소")
@@ -1201,7 +1201,7 @@ func _build_ult_select_ui() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 34)
 		b.add_theme_font_size_override("font_size", 10)
-		b.text = "%s%s" % ["✓ " if on else "", str(a["mon"].get("name", "?"))]
+		b.text = "%s%s" % ["▶ " if on else "", str(a["mon"].get("name", "?"))]
 		var border := UiKit.COLOR_GOLD if on else UiKit.COLOR_BORDER_SOFT
 		var bg := Color(0.98, 0.8, 0.08, 0.25) if on else Color(1.0, 1.0, 1.0, 0.08)
 		b.add_theme_stylebox_override("normal", UiKit.style_box(border, 2 if on else 1, 9, bg, 6, 4))
@@ -1318,7 +1318,7 @@ func _ring_fx(center: Vector2, radius: float, col: Color, life: float = 0.4) -> 
 
 func _ball_throw_fx(pos: Vector2) -> void:
 	_ring_fx(pos, 26.0, Color(0.98, 0.8, 0.08), 0.32)
-	_popup(pos + Vector2(0.0, -34.0), "🔮", Color(1.0, 1.0, 1.0), 0.5, 16)
+	_popup(pos + Vector2(0.0, -34.0), "[볼]", Color(1.0, 1.0, 1.0), 0.5, 16)
 
 
 func _show_ult_banner(ult: Dictionary) -> void:
@@ -1337,7 +1337,7 @@ func _show_ult_banner(ult: Dictionary) -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", UiKit.style_box(col1, 2, 12, Color(0.05, 0.07, 0.1, 0.9), 16, 6))
 	holder.add_child(panel)
-	var label := UiKit.make_label("★ %s ★" % str(ult.get("name", "")), 16, col2.lerp(Color.WHITE, 0.45))
+	var label := UiKit.make_label("◆ %s ◆" % str(ult.get("name", "")), 16, col2.lerp(Color.WHITE, 0.45))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(label)

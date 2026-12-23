@@ -309,7 +309,7 @@ func _update_zone(initial: bool) -> void:
 		GameState.save_game()
 		discovered_now = true
 		var tw: Dictionary = GameData.get_town(town_id)
-		_hud.show_zone_toast("✨ %s 발견!" % str(tw.get("name", zone_name)), "거점 해금!")
+		_hud.show_zone_toast("[거점] %s 발견!" % str(tw.get("name", zone_name)), "거점 해금!")
 	elif zone_name != _last_zone:
 		_hud.show_zone_toast(zone_name, subtitle)
 	_last_zone = zone_name
@@ -609,11 +609,11 @@ func _open_party_list(mode: String = "detail", slot: String = "") -> void:
 	var shell := _make_overlay_shell()
 	var root: Control = shell["root"]
 	var column: VBoxContainer = shell["column"]
-	var pick_title := "🛡️ 장비를 장착할 도트몬 선택"
+	var pick_title := "[파티] 장비를 장착할 도트몬 선택"
 	if mode == "equip":
 		var slot_meta: Dictionary = UiKit.slot_meta(slot)
-		pick_title = "🛡️ %s 장비를 장착할 도트몬 선택" % str(slot_meta.get("label", slot))
-	var title_text: String = pick_title if mode == "equip" else ("🐾 도트몬 덱 (%d마리 보유)" % GameState.party.size())
+		pick_title = "[파티] %s 장비를 장착할 도트몬 선택" % str(slot_meta.get("label", slot))
+	var title_text: String = pick_title if mode == "equip" else ("[파티] 도트몬 덱 (%d마리 보유)" % GameState.party.size())
 	_make_title_row(column, title_text)
 
 	var hint_text := "전투 시작 시 덱에서 최대 5마리를 골라 출전해요. 탭하면 상세·장비·스킬을 볼 수 있어요."
@@ -731,7 +731,7 @@ func _open_shop() -> void:
 	var shell := _make_overlay_shell()
 	var root: Control = shell["root"]
 	var column: VBoxContainer = shell["column"]
-	_make_title_row(column, "🛒 상점 (%dG)" % GameState.gold, "나가기")
+	_make_title_row(column, "[상점] (%dG)" % GameState.gold, "나가기")
 	var hint := UiKit.make_label("아이템을 탭하면 바로 구매합니다. 별빛볼은 야생 전투에서 포획할 때 사용해요.", 9, UiKit.COLOR_TEXT_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(hint)
@@ -793,7 +793,7 @@ func _open_appraiser() -> void:
 	var shell := _make_overlay_shell()
 	var root: Control = shell["root"]
 	var column: VBoxContainer = shell["column"]
-	_make_title_row(column, "🔍 감정소 — 개체값 감정 (50G)", "나가기")
+	_make_title_row(column, "[감정] 개체값 감정 (50G)", "나가기")
 	var hint := UiKit.make_label("숨은 개체값(생명력·공격력·방어력)을 50G에 밝혀요. 등급: 평균 25↑ S · 19↑ A · 12↑ B · 그 외 C",
 		9, UiKit.COLOR_TEXT_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -875,7 +875,7 @@ func _open_bases_panel() -> void:
 	var shell := _make_overlay_shell()
 	var root: Control = shell["root"]
 	var column: VBoxContainer = shell["column"]
-	_make_title_row(column, "🏰 거점 현황 (%d/%d)" % [GameState.claimed_base_count(), GameData.town_count()])
+	_make_title_row(column, "[거점] 현황 (%d/%d)" % [GameState.claimed_base_count(), GameData.town_count()])
 	var hint := UiKit.make_label("마을은 직접 모험해서 도착해야 해금됩니다! 방어 평가(S~C)가 높을수록 더 좋은 옵션의 하네스와 수호 도트몬을 받아요.",
 		9, UiKit.COLOR_TEXT_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -896,9 +896,9 @@ func _open_bases_panel() -> void:
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 1)
 		row.add_child(info)
-		var status_text := "🔒 미탐험"
+		var status_text := "미탐험"
 		if disc:
-			status_text = "✅ 거점 활성" if on else "발견됨 (미활성)"
+			status_text = "거점 활성" if on else "발견됨 (미활성)"
 		info.add_child(UiKit.make_label("%s  ·  %s" % [str(tw.get("name", tid)), status_text], 11,
 			UiKit.COLOR_GOLD if on else (UiKit.COLOR_TEXT if disc else UiKit.COLOR_TEXT_DIM)))
 		if disc:
