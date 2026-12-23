@@ -9,6 +9,9 @@ const SPRITE_DIR := "res://assets/sprites/"
 const TILE := 16.0
 const MAP_W := 72
 const MAP_H := 48
+## tile_tall.png(48×48) 원본 가장자리에 3px 하얀 테두리가 구워져 있어 그대로 그리면
+## 풀숲 타일 경계마다 흰 격자선이 보인다. 테두리를 뺀 안쪽(42×42)만 잘라 쓴다.
+const TALL_GRASS_SRC := Rect2(3.0, 3.0, 42.0, 42.0)
 
 const TEX_NAMES := [
 	"tile_grass", "tile_path", "tile_tall", "tile_water",
@@ -65,7 +68,7 @@ func _draw() -> void:
 					draw_texture_rect(path_tex, Rect2(x, y, TILE, TILE), false)
 			elif ch == "g" or ch == "f" or ch == "s":
 				if tall_tex != null:
-					draw_texture_rect(tall_tex, Rect2(x, y, TILE, TILE), false)
+					draw_texture_rect_region(tall_tex, Rect2(x, y, TILE, TILE), TALL_GRASS_SRC)
 				# index.html과 같은 바이옴 색조
 				if ch == "s":
 					draw_rect(Rect2(x, y, TILE, TILE), Color(218.0 / 255.0, 186.0 / 255.0, 82.0 / 255.0, 0.28), true)
