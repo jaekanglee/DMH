@@ -179,12 +179,14 @@ func unequip_harness(party_idx: int, slot: String) -> bool:
 
 func swap_skill(party_idx: int, kind: String, idx: int, skill_id: String) -> bool:
 	## 스킬 주머니(pouch)의 skill_id를 kind("single"/"aoe")의 idx 슬롯에 장착한다.
-	## index.html openMonDetail(): 주머니 스킬만, 같은 kind 슬롯끼리만 교체하며 중복은 막지 않는다.
+	## index.html openMonDetail(): 주머니 스킬만, 같은 kind 슬롯끼리만 교체한다.
+	## 레벨별 해금으로 슬롯이 비어 있을 수 있어(idx가 현재 장착 수보다 뒤면) 다음 빈자리에 붙인다.
 	if party_idx < 0 or party_idx >= party.size():
 		return false
 	if not SKILL_SLOT_COUNTS.has(kind):
 		return false
-	if idx < 0 or idx >= int(SKILL_SLOT_COUNTS[kind]):
+	var cap := int(SKILL_SLOT_COUNTS[kind])
+	if idx < 0 or idx >= cap:
 		return false
 	var skill: Dictionary = GameData.get_skill(skill_id)
 	if skill.is_empty() or str(skill.get("kind", "")) != kind:
@@ -193,12 +195,22 @@ func swap_skill(party_idx: int, kind: String, idx: int, skill_id: String) -> boo
 	if not _mon_pouch(mon).has(skill_id):
 		return false
 	var slots: Variant = mon.get(kind)
-	if typeof(slots) != TYPE_ARRAY:
+	var slot_arr: Array = []
+	if typeof(slots) == TYPE_ARRAY:
+		for v in slots:
+			if typeof(v) != TYPE_STRING and typeof(v) != TYPE_STRING_NAME:
+				continue
+			var sid := str(v)
+			if sid != "" and not slot_arr.has(sid):
+				slot_arr.append(sid)
+	if slot_arr.size() > cap:
+		slot_arr.resize(cap)
+	if idx < slot_arr.size():
+		slot_arr[idx] = skill_id
+	elif slot_arr.size() < cap:
+		slot_arr.append(skill_id)
+	else:
 		return false
-	var slot_arr: Array = slots
-	if idx >= slot_arr.size():
-		return false
-	slot_arr[idx] = skill_id
 	mon[kind] = slot_arr
 	party_changed.emit()
 	return true
@@ -239,21 +251,18 @@ func _ensure_harness(mon: Dictionary) -> Dictionary:
 
 
 func _mon_pouch(mon: Dictionary) -> Array:
-	## index.html normalizeMon(): pouch가 없으면 종족 기본 스킬(single+aoe+extraPouch)로 보정.
+	## pouch가 없으면 현재 레벨까지 해금된 스킬로 보정한다(레벨별 스킬 해금).
 	var pouch: Variant = mon.get("pouch")
 	if typeof(pouch) == TYPE_ARRAY:
 		var pouch_arr: Array = pouch
 		if not pouch_arr.is_empty():
 			return pouch_arr
-	var sp: Dictionary = GameData.get_species(int(mon.get("speciesId", 0)))
 	var derived: Array = []
-	for key in ["single", "aoe", "extraPouch"]:
-		var ids: Variant = sp.get(key, [])
-		if typeof(ids) != TYPE_ARRAY:
-			continue
-		for id in ids:
-			if not derived.has(id):
-				derived.append(id)
+	var level := maxi(1, int(mon.get("level", 1)))
+	for id in BattleRules.unlocked_skill_ids(int(mon.get("speciesId", 0)), level):
+		var sid := str(id)
+		if sid != "" and not derived.has(sid):
+			derived.append(sid)
 	return derived
 
 
@@ -324,7 +333,8 @@ func from_dict(raw: Dictionary) -> void:
 	party.clear()
 	for entry in data.get("party", []):
 		if typeof(entry) == TYPE_DICTIONARY:
-			party.append(entry)
+			## 불러오기 시 현재 레벨 기준으로 해금된 스킬만 갖도록 보정한다.
+			party.append(BattleRules.normalize_mon(entry))
 
 	var loaded_bag: Variant = data.get("bag", {})
 	if typeof(loaded_bag) == TYPE_DICTIONARY:

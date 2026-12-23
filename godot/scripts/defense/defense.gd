@@ -247,10 +247,15 @@ func _spawn_raider() -> void:
 	var max_hp := int(round(55.0 + float(lv) * 16.0))
 	var sp: Dictionary = GameData.get_species(sp_id)
 	var el := str(sp.get("el", "neutral"))
+	## 디펜스 적도 레벨 기준으로 해금된 스킬을 보유한다(빈 슬롯 자동 장착 포함).
+	var loadout: Dictionary = BattleRules.build_unlocked_loadout(sp_id, lv)
 	var e := {
 		"speciesId": sp_id,
 		"el": el,
 		"level": lv,
+		"single": loadout["single"],
+		"aoe": loadout["aoe"],
+		"pouch": loadout["pouch"],
 		"x": x,
 		"y": y,
 		"hp": max_hp,
@@ -503,10 +508,17 @@ func _finish_win() -> void:
 
 	var reward := int(round((150.0 + float(wave_total) * 18.0) * (1.0 + float(total_score) / 150.0)))
 	GameState.add_gold(reward)
+	var learned_notes: Array[String] = []
 	for m in GameState.party:
 		BattleRules.add_exp(m, 24)
 		BattleRules.gain_trust(m, 2)
-		BattleRules.process_level_ups(m)
+		var lvl_res: Dictionary = BattleRules.process_level_ups_with_unlocks(m)
+		var learned: Array = lvl_res.get("learned_skills", [])
+		if not learned.is_empty():
+			var mon_name := str(m.get("name", "몬스터"))
+			for raw_id in learned:
+				var sk: Dictionary = GameData.get_skill(str(raw_id))
+				learned_notes.append("%s [%s] 습득!" % [mon_name, str(sk.get("name", str(raw_id)))])
 	GameState.party_changed.emit()
 
 	# 확률적 하네스 드롭 (등급별 S 80% · A 55% · B 32% · C 15%)
@@ -550,6 +562,8 @@ func _finish_win() -> void:
 		harness_msg,
 		"%s · +%dG" % [mon_msg, reward],
 	]
+	if not learned_notes.is_empty():
+		lines.append(" · ".join(learned_notes))
 	defense_finished.emit({
 		"result": "win",
 		"town_id": town_id,
