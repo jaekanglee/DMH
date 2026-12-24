@@ -44,6 +44,8 @@ const UNIT_RING_RADIUS := Vector2(15.0, 5.0)
 const STAGE_SAFE_TOP := 62.0
 const STAGE_DOCK_GAP := 142.0
 const ENEMY_FIRST_DELAY := 0.42
+## 1x 배속의 연출 속도. 프리셋 시간(초) 그대로면 눈으로 따라가기 어려워 절반으로 늦춘다(2x가 프리셋 속도).
+const BASE_PACE := 0.5
 ## 적이 쓰는 스킬의 위력 배율(아군 스킬 대비).
 const ENEMY_SKILL_POWER_MULT := 1.0
 const TURN_PREVIEW_COUNT := 6
@@ -574,14 +576,14 @@ func _cast_support(u: Dictionary, team: Array, sk_id: String, sk: Dictionary) ->
 	var from := Vector2(u["x"], u["y"])
 	var view = u.get("view")
 	if view != null and is_instance_valid(view):
-		view.play_motion("cast", 1.0 if u["side"] == "ally" else -1.0, float(speed))
+		view.play_motion("cast", 1.0 if u["side"] == "ally" else -1.0, _pace())
 	var heal := str(sk["effect"]) == "heal"
 	var col := Color("#4ade80") if heal else Color("#7dd3fc")
 	for entry in gains:
 		var t: Dictionary = entry[0]
 		var pos := Vector2(t["x"], t["y"])
 		if str(sk["kind"]) != "aoe" and pos != from:
-			VfxPlayerScript.play_skill(_fx_layer, sk, from, [pos], "turn", float(speed))
+			VfxPlayerScript.play_skill(_fx_layer, sk, from, [pos], "turn", _pace())
 		var tv = t.get("view")
 		if tv != null and is_instance_valid(tv):
 			tv.refresh_hp()
@@ -609,7 +611,7 @@ func _apply_ally_skill(u: Dictionary, sk_id: String, sk: Dictionary, target_idxs
 	var power := float(sk.get("power", 20))
 	var shape := VfxPlayerScript.resolve_shape(str(sk.get("shape", "")))
 	var pattern := _motion_pattern_for(shape)
-	var spd := float(speed)
+	var spd := _pace()
 
 	# 3층 모션 + 2층 VFX 시작(시전 순간). 투사체는 여기서부터 실제로 날아간다.
 	if view != null and is_instance_valid(view):
@@ -670,6 +672,10 @@ func _apply_ally_skill(u: Dictionary, sk_id: String, sk: Dictionary, target_idxs
 
 # ---- 3층 타격감: 모션 선택 · 히트스톱 · 피드백 ----
 
+func _pace() -> float:
+	return float(speed) * BASE_PACE
+
+
 func _fx_realtime() -> bool:
 	## 표시 지연·히트스톱을 켤 환경인가. 헤드리스(테스트/CI)에서는 항상 false(동기 흐름 유지).
 	if not is_inside_tree():
@@ -726,7 +732,7 @@ func _play_hit_feedback(infos: Array, shape: String, any_super: bool) -> void:
 	_shake = maxf(_shake, float(feel.get("shake", 1.5)) * super_mult)
 	var base_flash := float(feel.get("flash", 0.18))
 	var kb := float(feel.get("knockback", 3.0))
-	var spd := float(speed)
+	var spd := _pace()
 	for raw in infos:
 		var info: Dictionary = raw
 		var e: Dictionary = info["e"]
@@ -845,16 +851,16 @@ func _target_skill_at(enemy_idx: int) -> void:
 func _process(delta: float) -> void:
 	if _shake > 0.0:
 		## 2x 배속에서도 흔들림 감쇠 체감이 같도록 speed를 곱한다(§4.5).
-		_shake = maxf(0.0, _shake - delta * 16.0 * float(speed))
+		_shake = maxf(0.0, _shake - delta * 16.0 * _pace())
 		if _shake > 0.2:
 			_stage.position = Vector2((randf() - 0.5) * _shake * 3.0, (randf() - 0.5) * _shake * 3.0)
 		else:
 			_stage.position = Vector2.ZERO
 	if phase != "combat" or finished:
 		return
-	if turn_side != "enemy" or current_side != "enemy":
+	if turn_side != "enemy" or current_side != "enemy" or _skill_busy:
 		return
-	enemy_timer -= delta * float(speed)
+	enemy_timer -= delta * _pace()
 	if enemy_timer > 0.0:
 		return
 	var actor: Dictionary = {}
@@ -892,14 +898,28 @@ func _process(delta: float) -> void:
 		var e_dist := float(am.get("distance", 20.0))
 		var e_total := float(am.get("total_time", 0.12))
 		var e_dir := float(am.get("dir", -1.0))
-		ev.play_motion(e_pat, e_dir, float(speed), e_dist, e_total)
+		ev.play_motion(e_pat, e_dir, _pace(), e_dist, e_total)
 	var el := str(sk.get("el", "neutral"))
 	_popup(Vector2(actor["x"], actor["y"] - 30.0), str(sk.get("name", "")), _el_color(el), 0.8, 11)
 	var fx_targets: Array[Vector2] = []
 	for ti in targets:
-		_apply_enemy_hit(actor, allies[ti], float(sk.get("power", 20)) * ENEMY_SKILL_POWER_MULT, el)
 		fx_targets.append(Vector2(allies[ti]["x"], allies[ti]["y"]))
-	VfxPlayerScript.play_skill(_fx_layer, sk, Vector2(actor["x"], actor["y"]), fx_targets, "turn", float(speed))
+	VfxPlayerScript.play_skill(_fx_layer, sk, Vector2(actor["x"], actor["y"]), fx_targets, "turn", _pace())
+	if _fx_realtime():
+		## 투사체가 닿는 순간에 피해를 준다.
+		_skill_busy = true
+		var timer := get_tree().create_timer(_hit_delay_for(str(sk.get("shape", ""))) / _pace(), true)
+		timer.timeout.connect(_resolve_enemy_skill.bind(actor, sk, targets))
+	else:
+		_resolve_enemy_skill(actor, sk, targets)
+
+
+func _resolve_enemy_skill(actor: Dictionary, sk: Dictionary, targets: Array[int]) -> void:
+	_skill_busy = false
+	if not is_inside_tree() or finished:
+		return
+	for ti in targets:
+		_apply_enemy_hit(actor, allies[ti], float(sk.get("power", 20)) * ENEMY_SKILL_POWER_MULT, str(sk.get("el", "neutral")))
 	party_gauge = minf(_gauge_max(), party_gauge + _gauge_gain("hit"))
 	_shake = maxf(_shake, 2.6 if targets.size() > 1 else 1.6)
 	_check_battle_outcome()
@@ -942,13 +962,13 @@ func _apply_enemy_hit(actor: Dictionary, target: Dictionary, power: float, el: S
 	var dmg: int = BattleRules.take_damage(target, BattleRules.enemy_hit_damage(int(res["dmg"]), target))
 	var tv = target.get("view")
 	if tv != null and is_instance_valid(tv):
-		tv.flash(0.18 / float(speed))
+		tv.flash(0.18 / _pace())
 		tv.refresh_hp()
 		if int(target["mon"].get("hp", 0)) <= 0:
 			tv.visible = false
 			tv.set_turn_indicator("none")
 		else:
-			tv.knockback(-1.0, 3.0, float(speed))
+			tv.knockback(-1.0, 3.0, _pace())
 	_popup(Vector2(target["x"], target["y"] - 22.0), _damage_text(dmg), Color("#ff9b9b"), 0.65, 13)
 
 
@@ -1286,7 +1306,7 @@ func _fire_ult(indices: Array) -> void:
 	for u in selected:
 		var v = u.get("view")
 		if v != null and is_instance_valid(v):
-			v.play_motion(u_pat, 1.0, float(speed), u_dist, u_total)
+			v.play_motion(u_pat, 1.0, _pace(), u_dist, u_total)
 
 	var ud: Dictionary = GameData.fusion_ults.get("ultDamage", {})
 	var power_base := float(ud.get("powerBase", 45))
@@ -1311,7 +1331,7 @@ func _fire_ult(indices: Array) -> void:
 		dmg = BattleRules.take_damage(e, dmg)
 		var ev = e.get("view")
 		if ev != null and is_instance_valid(ev):
-			ev.flash(0.42 / float(speed))
+			ev.flash(0.42 / _pace())
 			ev.refresh_hp()
 			if int(e["mon"].get("hp", 0)) <= 0:
 				ev.visible = false
