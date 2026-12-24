@@ -87,6 +87,7 @@ func _enter_world() -> Node:
 	w.defense_requested.connect(_on_world_defense_requested)
 	w.garden_requested.connect(_on_world_garden_requested)
 	_swap_scene(w)
+	Sound.play_music("field")
 	return w
 
 
@@ -95,6 +96,8 @@ func _on_world_battle_requested(zone: String) -> void:
 	battle.zone = zone
 	battle.battle_finished.connect(_on_battle_finished)
 	_swap_scene(battle)
+	Sound.play("encounter")
+	Sound.play_music("battle")
 
 
 func _on_battle_finished(_result: Dictionary) -> void:
@@ -107,12 +110,15 @@ func _on_world_defense_requested(town_id: String) -> void:
 	defense.town_id = town_id
 	defense.defense_finished.connect(_on_defense_finished)
 	_swap_scene(defense)
+	Sound.play("alarm")
+	Sound.play_music("battle")
 
 
 func _on_world_garden_requested() -> void:
 	var garden = GardenPacked.instantiate()
 	garden.garden_closed.connect(_enter_world)
 	_swap_scene(garden)
+	Sound.play_music("garden")
 
 
 func _on_defense_finished(result: Dictionary) -> void:
@@ -137,6 +143,7 @@ func _clear_starter() -> void:
 func _show_starter_picker() -> void:
 	_clear_starter()
 	_clear_current_scene()
+	Sound.play_music("field")
 	_starter_root = Control.new()
 	_starter_root.name = "StarterPicker"
 	add_child(_starter_root)

@@ -236,7 +236,8 @@ func _on_evolve_pressed() -> void:
 		_refresh_evolve_button()
 		return
 	_evolve_confirm_uid = ""
-	GameState.evolve_mon(party_index)
+	if GameState.evolve_mon(party_index) == "":
+		Sound.play("evolve")
 
 
 func _refresh_evolve_button() -> void:

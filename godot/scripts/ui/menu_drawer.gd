@@ -96,6 +96,15 @@ func _build() -> void:
 	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(title_label)
 
+	var sound_btn := UiKit.make_button("")
+	sound_btn.name = "SoundButton"
+	var show_state := func() -> void: sound_btn.text = "소리 꺼짐" if Sound.muted else "소리 켜짐"
+	show_state.call()
+	sound_btn.pressed.connect(func() -> void:
+		Sound.set_muted(not Sound.muted)
+		show_state.call())
+	title_row.add_child(sound_btn)
+
 	var close_btn := UiKit.make_button("닫기")
 	close_btn.name = "CloseButton"
 	close_btn.add_theme_font_size_override("font_size", 10)

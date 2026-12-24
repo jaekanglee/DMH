@@ -379,6 +379,7 @@ func interact_at(fx: int, fy: int) -> void:
 		"+":
 			BattleRules.heal_party()
 			GameState.save_game()
+			Sound.play("heal")
 			_show_dialog(["치유의 샘에서 쉬었어요! 파트너 HP와 기술 PP가 가득 찼습니다."])
 		"$":
 			_open_shop()
@@ -808,6 +809,7 @@ func _on_shop_item_clicked(key: String, price: int, hint_label: Label) -> void:
 			hint_label.text = "골드 부족! %dG가 필요해요." % price
 			hint_label.add_theme_color_override("font_color", UiKit.COLOR_RED)
 		return
+	Sound.play("coin")
 	GameState.bag[key] = int(GameState.bag.get(key, 0)) + 1
 	GameState.bag_changed.emit()
 	GameState.save_game()
