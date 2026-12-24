@@ -542,6 +542,13 @@ func _trigger_ally_skill(sk_id: String) -> void:
 	var sk: Dictionary = GameData.get_skill(sk_id)
 	if sk.is_empty():
 		return
+	if sk.has("effect"):
+		if not _cast_support(u, allies, sk_id, sk):
+			_toast("회복할 동료가 없어요!" if str(sk["effect"]) == "heal" else "이미 보호막이 가득해요!")
+			return
+		party_gauge = minf(_gauge_max(), party_gauge + _gauge_gain(str(sk["kind"])))
+		_finish_unit_turn(u)
+		return
 	var kind := str(sk.get("kind", "single"))
 	if kind != "aoe" and living_e.size() >= 2:
 		_enter_skill_target(sk_id)
@@ -552,6 +559,40 @@ func _trigger_ally_skill(sk_id: String) -> void:
 	else:
 		targets.append(living_e[0])
 	_apply_ally_skill(u, sk_id, sk, targets)
+
+
+func _cast_support(u: Dictionary, team: Array, sk_id: String, sk: Dictionary) -> bool:
+	## 회복·보호막 스킬을 u의 편(team)에 쓴다. 아무에게도 효과가 없으면 쿨타임 없이 false.
+	var gains: Array = []
+	for t in BattleRules.support_targets(team, sk):
+		var gain := BattleRules.apply_support(t, sk)
+		if gain > 0:
+			gains.append([t, gain])
+	if gains.is_empty():
+		return false
+	u["cds"][sk_id] = BattleRules.skill_cooldown_for(sk)
+	var from := Vector2(u["x"], u["y"])
+	var view = u.get("view")
+	if view != null and is_instance_valid(view):
+		view.play_motion("cast", 1.0 if u["side"] == "ally" else -1.0, float(speed))
+	var heal := str(sk["effect"]) == "heal"
+	var col := Color("#4ade80") if heal else Color("#7dd3fc")
+	for entry in gains:
+		var t: Dictionary = entry[0]
+		var pos := Vector2(t["x"], t["y"])
+		if str(sk["kind"]) != "aoe" and pos != from:
+			VfxPlayerScript.play_skill(_fx_layer, sk, from, [pos], "turn", float(speed))
+		var tv = t.get("view")
+		if tv != null and is_instance_valid(tv):
+			tv.refresh_hp()
+		_ring_fx(pos, 24.0, col, 0.6)
+		_ring_fx(pos, 36.0, Color(col, 0.6), 0.85)
+		_popup(pos - Vector2(0.0, 26.0), ("+%d" if heal else "보호 +%d") % int(entry[1]), col, 0.95, 13)
+	return true
+
+
+func _damage_text(through: int, suffix: String = "") -> String:
+	return "막음" if through <= 0 else "%d%s" % [through, suffix]
 
 
 func _apply_ally_skill(u: Dictionary, sk_id: String, sk: Dictionary, target_idxs: Array[int]) -> void:
@@ -586,12 +627,11 @@ func _apply_ally_skill(u: Dictionary, sk_id: String, sk: Dictionary, target_idxs
 			if int(e["mon"].get("hp", 0)) <= 0:
 				continue
 			var res := BattleRules.do_side_dmg(mon, e["mon"], power, el)
-			var dmg: int = int(res["dmg"])
-			e["mon"]["hp"] = maxi(0, int(e["mon"].get("hp", 0)) - dmg)
+			var dmg: int = BattleRules.take_damage(e, int(res["dmg"]))
 			var mult := float(res["mult"])
 			var is_super := mult > 1.1
 			any_super = any_super or is_super
-			infos.append({"e": e, "dmg": dmg, "mult": mult, "el": el, "col": col, "text": "%d%s" % [dmg, "!" if is_super else ""]})
+			infos.append({"e": e, "dmg": dmg, "mult": mult, "el": el, "col": col, "text": _damage_text(dmg, "!" if is_super else "")})
 			fx_targets.append(Vector2(e["x"], e["y"]))
 	else:
 		var ei2: int = int(target_idxs[0]) if not target_idxs.is_empty() else -1
@@ -599,12 +639,11 @@ func _apply_ally_skill(u: Dictionary, sk_id: String, sk: Dictionary, target_idxs
 			return
 		var e2: Dictionary = enemies[ei2]
 		var res2 := BattleRules.do_side_dmg(mon, e2["mon"], power, el)
-		var dmg2: int = int(res2["dmg"])
-		e2["mon"]["hp"] = maxi(0, int(e2["mon"].get("hp", 0)) - dmg2)
+		var dmg2: int = BattleRules.take_damage(e2, int(res2["dmg"]))
 		var mult2 := float(res2["mult"])
 		var is_super2 := mult2 > 1.1
 		any_super = is_super2
-		infos.append({"e": e2, "dmg": dmg2, "mult": mult2, "el": el, "col": col, "text": "%d%s" % [dmg2, "!" if is_super2 else ""]})
+		infos.append({"e": e2, "dmg": dmg2, "mult": mult2, "el": el, "col": col, "text": _damage_text(dmg2, "!" if is_super2 else "")})
 		fx_targets.append(Vector2(e2["x"], e2["y"]))
 
 	# 2층 VFX — 시전자 → 대상 좌표로 1회(모양·속성은 데이터).
@@ -834,6 +873,11 @@ func _process(delta: float) -> void:
 		return
 	var sk_id := _pick_enemy_skill(actor, living_a.size())
 	var sk: Dictionary = GameData.get_skill(sk_id)
+	if sk.has("effect"):
+		_popup(Vector2(actor["x"], actor["y"] - 44.0), str(sk.get("name", "")), _el_color(str(sk["el"])), 0.8, 11)
+		_cast_support(actor, enemies, sk_id, sk)
+		_finish_unit_turn(actor)
+		return
 	actor["cds"][sk_id] = BattleRules.skill_cooldown_for(sk)
 	var targets := living_a
 	if str(sk.get("kind", "single")) != "aoe":
@@ -866,12 +910,17 @@ func _process(delta: float) -> void:
 
 func _pick_enemy_skill(actor: Dictionary, target_count: int) -> String:
 	## 적 AI 스킬 선택: 쿨타임이 끝난 스킬 중 총 위력(범위는 위력 × 생존 아군 수)이 가장 큰 것.
+	## 지원 스킬은 필요할 때(절반 아래로 다친 동료 회복, 보호막이 없는 무리) 먼저 쓰고, 아니면 고르지 않는다.
 	var best := "tackle"
 	var best_score := -1.0
 	for sk_id in _ally_skill_ids(actor["mon"]):
 		if int(actor["cds"].get(sk_id, 0)) > 0:
 			continue
 		var sk: Dictionary = GameData.get_skill(sk_id)
+		if sk.has("effect"):
+			if _enemy_support_needed(sk):
+				return sk_id
+			continue
 		var score := float(sk.get("power", 20))
 		if str(sk.get("kind", "single")) == "aoe":
 			score *= float(target_count)
@@ -881,10 +930,16 @@ func _pick_enemy_skill(actor: Dictionary, target_count: int) -> String:
 	return best
 
 
+func _enemy_support_needed(sk: Dictionary) -> bool:
+	var targets := BattleRules.support_targets(enemies, sk)
+	if str(sk["effect"]) == "heal":
+		return targets.any(func(e: Dictionary) -> bool: return BattleRules.hp_ratio(e) < 0.5)
+	return targets.all(func(e: Dictionary) -> bool: return int(e.get("shield", 0)) <= 0)
+
+
 func _apply_enemy_hit(actor: Dictionary, target: Dictionary, power: float, el: String) -> void:
 	var res := BattleRules.do_side_dmg(actor["mon"], target["mon"], power, el)
-	var dmg: int = BattleRules.enemy_hit_damage(int(res["dmg"]), target)
-	target["mon"]["hp"] = maxi(0, int(target["mon"].get("hp", 0)) - dmg)
+	var dmg: int = BattleRules.take_damage(target, BattleRules.enemy_hit_damage(int(res["dmg"]), target))
 	var tv = target.get("view")
 	if tv != null and is_instance_valid(tv):
 		tv.flash(0.18 / float(speed))
@@ -894,7 +949,7 @@ func _apply_enemy_hit(actor: Dictionary, target: Dictionary, power: float, el: S
 			tv.set_turn_indicator("none")
 		else:
 			tv.knockback(-1.0, 3.0, float(speed))
-	_popup(Vector2(target["x"], target["y"] - 22.0), str(dmg), Color("#ff9b9b"), 0.65, 13)
+	_popup(Vector2(target["x"], target["y"] - 22.0), _damage_text(dmg), Color("#ff9b9b"), 0.65, 13)
 
 
 # ---- 승리 / 패배 / 도망 ----
@@ -1253,14 +1308,14 @@ func _fire_ult(indices: Array) -> void:
 	for ei in living_e:
 		var e: Dictionary = enemies[ei]
 		var dmg := maxi(min_dmg, int(round((avg_atk * atk_weight + total_power * power_weight) * ult_mult * randf_range(var_min, var_max))))
-		e["mon"]["hp"] = maxi(0, int(e["mon"].get("hp", 0)) - dmg)
+		dmg = BattleRules.take_damage(e, dmg)
 		var ev = e.get("view")
 		if ev != null and is_instance_valid(ev):
 			ev.flash(0.42 / float(speed))
 			ev.refresh_hp()
 			if int(e["mon"].get("hp", 0)) <= 0:
 				ev.visible = false
-		_popup(Vector2(e["x"], e["y"] - 30.0), "%d!!" % dmg, col1, 1.15, 17)
+		_popup(Vector2(e["x"], e["y"] - 30.0), _damage_text(dmg, "!!"), col1, 1.15, 17)
 		_ring_fx(Vector2(e["x"], e["y"]), 84.0, col1, 0.85)
 		_ring_fx(Vector2(e["x"], e["y"]), 48.0, col2, 0.6)
 	_shake = maxf(_shake, 6.5)
@@ -1925,6 +1980,8 @@ func _make_ally_card(i: int) -> PanelContainer:
 	if dead:
 		bar_col = Color(0.35, 0.35, 0.35, 0.8)
 	v.add_child(UiKit.make_bar(float(hp), float(max_hp), bar_col, 4.0))
+	if int(a.get("shield", 0)) > 0 and not dead:
+		v.add_child(UiKit.make_label("보호 %d" % int(a["shield"]), 8, UiKit.COLOR_CYAN_SOFT))
 
 	UiKit.ignore_mouse_recursive(card)
 	if is_turn:
@@ -1984,8 +2041,10 @@ func _make_skill_button(sk_id: String, ally: Dictionary) -> Button:
 	var cd_text := "READY" if cd <= 0 else "쿨 %d턴" % cd
 	if targeting_here:
 		cd_text = "대상 선택 중"
-	var power_text := "위력 %d" % int(round(float(sk.get("power", 20))))
-	var sub_label := UiKit.make_label("%s · %s · %s" % ["범위" if kind == "aoe" else "단일", power_text, cd_text], 7,
+	var target_text := "범위" if kind == "aoe" else "단일"
+	if sk.has("effect"):
+		target_text = "전체" if kind == "aoe" else "동료"
+	var sub_label := UiKit.make_label("%s · %s · %s" % [target_text, BattleRules.skill_power_text(sk), cd_text], 7,
 		UiKit.COLOR_GOLD_SOFT if ready else UiKit.COLOR_TEXT_DIM)
 	sub_label.name = "Sub"
 	sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

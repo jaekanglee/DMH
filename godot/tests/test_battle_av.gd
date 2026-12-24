@@ -1126,8 +1126,10 @@ func _test_skill_button_power() -> void:
 		_check(sub != null, "skill power: sub label exists for %s" % sid)
 		if sub == null:
 			continue
-		_check(sub.text.contains("위력 %d" % power), "skill power: '%s' shows actual power %d (text=%s)" % [sid, power, sub.text])
+		_check(sub.text.contains(BattleRules.skill_power_text(sk)), "skill power: '%s' shows actual power %d (text=%s)" % [sid, power, sub.text])
 		var kind_word := "범위" if str(sk.get("kind", "single")) == "aoe" else "단일"
+		if sk.has("effect"):
+			kind_word = "전체" if str(sk["kind"]) == "aoe" else "동료"
 		_check(sub.text.contains(kind_word), "skill power: '%s' shows kind %s" % [sid, kind_word])
 		_check(sub.text.contains("READY") or sub.text.contains("턴"), "skill power: '%s' shows cooldown state" % sid)
 	# 그 위력 값이 실제 피해 공식 do_side_dmg의 power 인자와 같은지
@@ -2062,8 +2064,9 @@ func _test_skills_shape_mapping() -> void:
 		"fireRing": "wave", "lavaBurst": "burst", "splashWave": "wave", "tidalCrash": "wave",
 		"leafStorm": "field", "thornField": "field", "shockWave": "wave", "thunderNova": "burst",
 		"quake": "burst", "blizzard": "field", "darkPulse": "burst", "starBreath": "field",
+		"starHeal": "bolt", "healRain": "field", "lightVeil": "field",
 	}
-	_eq_int(GameData.skills.size(), 27, "skills: 27 skills")
+	_eq_int(GameData.skills.size(), 30, "skills: 30 skills")
 	var counts := {"bolt": 0, "strike": 0, "burst": 0, "wave": 0, "field": 0}
 	var vp_shapes: Dictionary = GameData.vfx_presets.get("shapes", {})
 	for sid in GameData.skills.keys():
@@ -2076,11 +2079,11 @@ func _test_skills_shape_mapping() -> void:
 		var kind := str(sk.get("kind", "single"))
 		var target := str(vp_shapes.get(sh, {}).get("target", ""))
 		_check((kind == "single" and target == "single") or (kind == "aoe" and target == "all"), "skills: %s kind/target match (%s/%s)" % [str(sid), kind, target])
-	_eq_int(int(counts["bolt"]), 8, "skills: bolt count 8")
+	_eq_int(int(counts["bolt"]), 9, "skills: bolt count 9")
 	_eq_int(int(counts["strike"]), 7, "skills: strike count 7")
 	_eq_int(int(counts["burst"]), 4, "skills: burst count 4")
 	_eq_int(int(counts["wave"]), 4, "skills: wave count 4")
-	_eq_int(int(counts["field"]), 4, "skills: field count 4")
+	_eq_int(int(counts["field"]), 6, "skills: field count 6")
 
 
 func _test_vfx_player_shapes() -> void:

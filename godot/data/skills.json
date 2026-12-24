@@ -1,10 +1,10 @@
 {
   "meta": {
     "source": "index.html :: const SKILLS + skillCooldownFor()",
-    "count": 27,
-    "single_count": 15,
-    "aoe_count": 12,
-    "note": "turnCooldown은 skillCooldownFor(sk)를 그대로 계산해 넣은 턴 단위 쿨타임(0~3). cd는 디펜스 실시간 쿨타임(초, ×0.72) 원본 값."
+    "count": 30,
+    "single_count": 16,
+    "aoe_count": 14,
+    "note": "turnCooldown은 skillCooldownFor(sk)를 그대로 계산해 넣은 턴 단위 쿨타임(0~3). cd는 디펜스 실시간 쿨타임(초, ×0.72) 원본 값. effect(heal·shield) 스킬은 아군에게 쓰며 power가 대상 최대 HP 대비 %, core는 디펜스에서 회복하는 코어 HP."
   },
   "skills": {
     "tackle": {
@@ -288,6 +288,42 @@
       "cd": 2.9,
       "radius": 54,
       "turnCooldown": 3
+    },
+    "starHeal": {
+      "name": "별빛치유",
+      "el": "neutral",
+      "kind": "single",
+      "shape": "bolt",
+      "effect": "heal",
+      "power": 35,
+      "pp": 10,
+      "cd": 3.0,
+      "turnCooldown": 2,
+      "core": 3
+    },
+    "healRain": {
+      "name": "치유의비",
+      "el": "water",
+      "kind": "aoe",
+      "shape": "field",
+      "effect": "heal",
+      "power": 20,
+      "pp": 8,
+      "cd": 4.0,
+      "turnCooldown": 3,
+      "core": 4
+    },
+    "lightVeil": {
+      "name": "빛의장막",
+      "el": "electric",
+      "kind": "aoe",
+      "shape": "field",
+      "effect": "shield",
+      "power": 20,
+      "pp": 8,
+      "cd": 4.0,
+      "turnCooldown": 3,
+      "core": 4
     }
   }
 }
