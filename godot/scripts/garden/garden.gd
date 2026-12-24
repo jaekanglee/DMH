@@ -250,6 +250,8 @@ func _fill_worker_panel() -> void:
 	var info := "%s 생산 · 자리 %d/%d" % [GardenRules.resource_name(str(fac["output"])), worker_views(_selected).size(), int(fac["seats"])]
 	for id in fac["input"]:
 		info += " · 1개당 %s %d" % [GardenRules.resource_name(id), int(fac["input"][id])]
+	for id in fac.get("keep", {}):
+		info += " (%d개는 남겨요)" % int(fac["keep"][id])
 	_panel_box.add_child(UiKit.make_label(info, 9, UiKit.COLOR_TEXT_MUTED))
 	_panel_box.add_child(UiKit.make_label("%s 속성이 2배 빨라요. 탭해서 배정/해제" % str(GameData.get_element(str(fac["el"]))["name"]), 9, UiKit.COLOR_CYAN_SOFT))
 	var scroll := ScrollContainer.new()

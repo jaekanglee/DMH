@@ -13,11 +13,11 @@
   "facilities": {
     "mine": {"name": "채광장", "el": "ground", "seats": 2, "output": "ore", "input": {}},
     "wood": {"name": "나무밭", "el": "grass", "seats": 2, "output": "wood", "input": {}},
-    "smelt": {"name": "제련소", "el": "fire", "seats": 1, "output": "ingot", "input": {"ore": 2}}
+    "smelt": {"name": "제련소", "el": "fire", "seats": 1, "output": "ingot", "input": {"ore": 2}, "keep": {"ore": 10}}
   },
   "recipes": {
     "C": {"gold": 100, "materials": {"wood": 10, "ore": 10}},
-    "B": {"gold": 300, "materials": {"wood": 20, "ingot": 10}},
-    "A": {"gold": 800, "materials": {"wood": 40, "ingot": 30}}
+    "B": {"gold": 300, "materials": {"wood": 20, "ingot": 6}},
+    "A": {"gold": 800, "materials": {"wood": 40, "ingot": 16}}
   }
 }

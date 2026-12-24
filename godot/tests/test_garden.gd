@@ -22,6 +22,7 @@ func _ready() -> void:
 	_test_production_and_aptitude()
 	_test_storage_cap()
 	_test_smelter_needs_ore()
+	_test_smelter_does_not_block_first_craft()
 	_test_offline_tick()
 	_test_assignment_rules()
 	_test_assignment_settles_first()
@@ -94,12 +95,23 @@ func _test_storage_cap() -> void:
 
 
 func _test_smelter_needs_ore() -> void:
+	var keep := int(GardenRules.recipe("C")["materials"]["ore"])
 	_setup([4, 1])
 	GameState.assign_job(1, "smelt", NOW)
-	GameState.garden["stock"]["ore"] = 5
-	GameState.tick_garden(NOW + 3600)
-	_eq(_stock("ingot"), 2, "smelt: 5 ore makes 2 ingots")
-	_eq(_stock("ore"), 1, "smelt: leftover ore is kept")
+	GameState.garden["stock"]["ore"] = keep + 5
+	GameState.tick_garden(NOW + 600)
+	_eq(_stock("ingot"), 2, "smelt: 5 spare ore makes 2 ingots")
+	_eq(_stock("ore"), keep + 1, "smelt: ore for a C craft is kept")
+
+
+func _test_smelter_does_not_block_first_craft() -> void:
+	## 시설 3곳을 다 채워도 C등급 재료가 모여야 한다.
+	_setup([4, 4, 4, 1])
+	GameState.assign_job(1, "wood", NOW)
+	GameState.assign_job(2, "mine", NOW)
+	GameState.assign_job(3, "smelt", NOW)
+	GameState.tick_garden(NOW + 900)
+	_eq(GameState.craft_harness("head", "C"), "", "smelt: a full garden can still craft C")
 
 
 func _test_offline_tick() -> void:
@@ -153,7 +165,7 @@ func _test_assignment_settles_first() -> void:
 func _test_craft() -> void:
 	_setup([1])
 	GameState.gold = 300
-	GameState.garden["stock"] = {"ore": 0, "wood": 25, "ingot": 10}
+	GameState.garden["stock"] = {"ore": 0, "wood": 25, "ingot": 6}
 	_check(GameState.craft_harness("head", "A") != "", "craft: missing materials refused")
 	_check(GameState.craft_harness("head", "S") != "", "craft: S grade is not craftable")
 	_check(GameState.craft_harness("tail", "B") != "", "craft: unknown slot refused")
