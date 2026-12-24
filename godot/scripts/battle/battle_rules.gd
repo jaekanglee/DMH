@@ -20,6 +20,11 @@ const FALLBACK_IV := {"hp": 10, "atk": 10, "def": 10}
 
 ## 몬스터 만렙 상한 — 이 레벨에 도달하면 경험치를 더 쌓지 않고 exp = 0으로 고정한다.
 const MAX_LEVEL := 50
+## 야생 승리 보상: 적 레벨 1당 경험치·골드. 경험치는 내 레벨이 적보다 1 높을 때마다 줄고, 최소 비율은 보장한다.
+const EXP_PER_ENEMY_LEVEL := 5.0
+const EXP_DROP_PER_LEVEL := 0.2
+const EXP_MIN_RATIO := 0.1
+const GOLD_PER_ENEMY_LEVEL := 8
 ## 레벨별 스킬 해금 테이블 — 종족의 (field, index) 스킬이 해당 레벨에 해금된다.
 ## 배열이 짧은 종(종 4~11은 extraPouch가 2개(7단계), 종 1·2·3·12는 3개(8단계))은 그 단계를 건너뛴다.
 const SKILL_UNLOCK_TABLE: Array = [
@@ -516,6 +521,12 @@ static func gain_trust(mon: Dictionary, amount: int = 1) -> int:
 		sync_mon_stats(mon, false)
 		return next_trust - prev
 	return 0
+
+
+static func exp_from(enemy_level: int, mon_level: int) -> int:
+	## 적 1마리를 이겼을 때 mon_level 몬스터가 받는 경험치.
+	var ratio := clampf(1.0 - EXP_DROP_PER_LEVEL * float(mon_level - enemy_level), EXP_MIN_RATIO, 1.0)
+	return maxi(1, int(round(float(enemy_level) * EXP_PER_ENEMY_LEVEL * ratio)))
 
 
 static func add_exp(mon: Dictionary, amount: int) -> void:

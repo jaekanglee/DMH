@@ -19,7 +19,7 @@ extends Control
 ##   · 스킬 버튼 부제: 단일/범위 · 위력 N · READY 또는 쿨 N턴
 ##   · 파티 게이지(0~100): 단일 +13 · 범위 +18 · 피격 +8 → 100%에서 합동 궁극기
 ##   · 별빛볼 포획: 볼(N) → ball_select에서 적을 직접 탭해 투척(성공·실패 모두 볼 1개 + 현재 턴 소모) · 1x/2x 배속 · 도망
-##   · 승리 보상: EXP Σ(lv×14) · 골드 Σ(lv×24) · 생존 아군 신뢰도 +1 · 레벨업 재계산
+##   · 승리 보상: 레벨 차에 따른 EXP(BattleRules.exp_from) · 골드 Σ(lv×8) · 생존 아군 신뢰도 +1 · 레벨업 재계산
 ##   · 패배: 금빛마을 스폰 복귀 + 파티 회복
 
 signal battle_finished(result: Dictionary)
@@ -1001,13 +1001,15 @@ func _check_battle_outcome() -> void:
 
 
 func _win_wild_battle() -> void:
-	## index.html winWildBattle(): EXP Σ(lv×14) · 골드 Σ(lv×24) · 생존 아군 신뢰도 +1 · 레벨업.
-	var exp_total := 0
+	## index.html winWildBattle() 이식: EXP는 받는 몬스터마다 레벨 차로 계산 · 골드 Σ(lv×8) · 생존 아군 신뢰도 +1 · 레벨업.
+	var best_exp := 0
+	var full_exp := 0.0
+	var growing := false
 	var gold := 0
 	for e in enemies:
 		var lv := int(e["mon"].get("level", 1))
-		exp_total += lv * 14
-		gold += lv * 24
+		full_exp += float(lv) * BattleRules.EXP_PER_ENEMY_LEVEL
+		gold += lv * BattleRules.GOLD_PER_ENEMY_LEVEL
 	GameState.add_gold(gold)
 	var learned_notes: Array[String] = []
 	var evolvable: Array[String] = []
@@ -1015,7 +1017,13 @@ func _win_wild_battle() -> void:
 		if int(a["mon"].get("hp", 0)) <= 0:
 			continue
 		var could_evolve := BattleRules.can_evolve(a["mon"])
-		BattleRules.add_exp(a["mon"], exp_total)
+		var gained := 0
+		if int(a["mon"].get("level", 1)) < BattleRules.MAX_LEVEL:
+			growing = true
+			for e in enemies:
+				gained += BattleRules.exp_from(int(e["mon"].get("level", 1)), int(a["mon"].get("level", 1)))
+		best_exp = maxi(best_exp, gained)
+		BattleRules.add_exp(a["mon"], gained)
 		BattleRules.gain_trust(a["mon"], 1)
 		var lvl_res: Dictionary = BattleRules.process_level_ups_with_unlocks(a["mon"])
 		if not could_evolve and BattleRules.can_evolve(a["mon"]):
@@ -1028,10 +1036,12 @@ func _win_wild_battle() -> void:
 				learned_notes.append("%s [%s] 습득!" % [mon_name, str(sk.get("name", str(raw_id)))])
 	GameState.party_changed.emit()
 	GameState.save_game()
-	var text := "전투 승리! (%d마리 처치) · +%dEXP · +%dG · 신뢰도 UP!" % [enemies.size(), exp_total, gold]
+	var text := "전투 승리! (%d마리 처치) · EXP 최대 +%d · +%dG · 신뢰도 UP!" % [enemies.size(), best_exp, gold]
 	if not evolvable.is_empty():
 		text += " · %s 진화 가능!" % ", ".join(evolvable)
 	var lines: Array[String] = [text]
+	if growing and float(best_exp) < full_exp * 0.5:
+		lines.append("상대가 약해 경험치가 적어요.")
 	var learned_summary := BattleRules.summarize_learned_notes(learned_notes)
 	if learned_summary != "":
 		lines.append(learned_summary)
