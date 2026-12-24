@@ -4,7 +4,8 @@ extends Node2D
 ## 전투(battle.gd)에서는 set_turn_indicator("ally" | "enemy")로 현재 턴 유닛을 강조한다:
 ## 발밑 이중 발광 링(외곽 소프트 글로우 + 선명한 내측 링, 펄스) + 머리 위 황금 ▼ 화살표(바운스).
 ## set_dimmed(true)는 비활성 유닛을 차분한 톤으로 낮춰 현재 턴과 대비한다(flash 후에도 톤 복귀).
-## 디펜스(defense.gd)는 turn_indicator를 쓰지 않으므로("none") 기존 모습 그대로다.
+## set_targetable(true)는 별빛볼 대상 지정 모드에서 적 유닛 위에 시안·골드 점선 타깃 링 + 머리 위 화살표를 그린다.
+## 디펜스(defense.gd)는 turn_indicator·targetable을 쓰지 않으므로("none"/false) 기존 모습 그대로다.
 ##
 ## 원점은 유닛의 발밑 중앙. 좌우 반전은 facing(-1)을 주면
 ## 내부 Visual 노드의 scale.x를 뒤집어 스프라이트·하네스 앵커가 함께 반전된다(HarnessRig 규약).
@@ -27,6 +28,7 @@ var shadow_y := 24.0
 var ring_size := Vector2(17.0, 6.0)
 var selected := false
 var turn_indicator: String = "none"  # "none" | "ally" | "enemy"
+var targetable := false  # 별빛볼 대상 지정 모드 강조
 var dimmed := false
 
 var _visual: Node2D = null
@@ -147,6 +149,34 @@ func set_turn_indicator(state: String) -> void:
 	queue_redraw()
 
 
+static func arrow_top_for(p_hp_offset_y: float) -> float:
+	## 머리 위 ▼ 화살표 윗끝(최대 바운스 4.5 + 외곽선 3 포함) — 발밑 원점 기준 음수.
+	return p_hp_offset_y - 15.0 - 4.5 - 3.0
+
+
+static func ring_bottom_for(p_shadow_y: float, p_ring_size: Vector2) -> float:
+	## 발밑 이중 링 아랫끝(최대 펄스 1.1 + 선 굵기 절반 3.5 포함) — 발밑 원점 기준 양수.
+	return p_shadow_y + p_ring_size.y * 1.5 * 1.1 + 3.5
+
+
+func footprint_top() -> float:
+	return arrow_top_for(hp_offset_y)
+
+
+func footprint_bottom() -> float:
+	return ring_bottom_for(shadow_y, ring_size)
+
+
+func set_targetable(on: bool) -> void:
+	## 별빛볼 대상 지정 모드: 생존 적 위에 탭 가능한 타깃 강조를 켠다.
+	if targetable == on:
+		return
+	targetable = on
+	if not on and turn_indicator == "none":
+		_pulse_t = 0.0
+	queue_redraw()
+
+
 func set_dimmed(on: bool) -> void:
 	## 비활성 유닛을 차분한 톤으로 낮춘다. 피격 flash 중이면 flash가 끝날 때 현재 톤으로 복귀한다.
 	if dimmed == on:
@@ -171,7 +201,7 @@ func _apply_visual_scale() -> void:
 
 
 func _process(delta: float) -> void:
-	if turn_indicator == "none":
+	if turn_indicator == "none" and not targetable:
 		return
 	_pulse_t += delta
 	queue_redraw()
@@ -217,6 +247,19 @@ func hop(height: float = -4.0, duration: float = 0.1) -> void:
 	_move_tween.tween_property(_visual, "position", Vector2.ZERO, duration)
 
 
+func _draw_dashed_ellipse(radii: Vector2, dashes: int, col: Color, width: float) -> void:
+	## 타원을 dashes 조각의 점선으로 그린다(각 조각은 0.6 점유 + 0.4 간격).
+	var count := maxi(3, dashes)
+	for i in range(count):
+		var a0 := TAU * float(i) / float(count)
+		var a1 := TAU * (float(i) + 0.6) / float(count)
+		var steps := 3
+		for k in range(steps):
+			var s0 := lerpf(a0, a1, float(k) / float(steps))
+			var s1 := lerpf(a0, a1, float(k + 1) / float(steps))
+			draw_line(Vector2(cos(s0) * radii.x, sin(s0) * radii.y), Vector2(cos(s1) * radii.x, sin(s1) * radii.y), col, width, true)
+
+
 func _ellipse_points(radii: Vector2, segments: int = 28, closed: bool = false) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	var count := segments + 1 if closed else segments
@@ -242,7 +285,25 @@ func _draw() -> void:
 		draw_polyline(_ellipse_points(ring_size * 1.16 * grow, 36, true), Color(ring_col.r, ring_col.g, ring_col.b, 0.9 + 0.1 * pulse), 2.6, true)
 	elif selected:
 		draw_polyline(_ellipse_points(ring_size, 32, true), Color(0.98, 0.8, 0.08, 1.0), 2.0, true)
+	if targetable:
+		# 별빛볼 타깃 강조: 시안·골드 점선 이중 링(현재 턴 발광 링과 구분되는 모양)
+		var tp := 0.5 + 0.5 * sin(_pulse_t * 5.0)
+		var tgrow := 1.0 + 0.08 * tp
+		var cyan := Color("#38bdf8")
+		var gold := Color("#facc15")
+		draw_colored_polygon(_ellipse_points(ring_size * 1.5 * tgrow, 28), Color(cyan.r, cyan.g, cyan.b, 0.12 + 0.06 * tp))
+		_draw_dashed_ellipse(ring_size * 1.5 * tgrow, 14, cyan, 2.4)
+		_draw_dashed_ellipse(ring_size * 1.15 * tgrow, 10, gold, 1.8)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if targetable and turn_indicator == "none":
+		# 머리 위 시안 ▼ 화살표 — 탭 대상임을 알리는 도형 마커(폰트 글리프 미사용)
+		var tbounce := -absf(sin(_pulse_t * 4.6)) * 4.5
+		var tay := hp_offset_y - 14.0 + tbounce
+		var ttri := PackedVector2Array([Vector2(-7.5, tay), Vector2(7.5, tay), Vector2(0.0, tay + 9.5)])
+		var tout := PackedVector2Array([Vector2(-10.5, tay - 3.0), Vector2(10.5, tay - 3.0), Vector2(0.0, tay + 13.5)])
+		draw_colored_polygon(tout, Color(0.03, 0.06, 0.09, 0.9))
+		draw_colored_polygon(ttri, Color("#7dd3fc"))
+		draw_polyline(PackedVector2Array([ttri[0], ttri[1], ttri[2], ttri[0]]), Color(1.0, 1.0, 1.0, 0.9), 1.4, true)
 	if turn_indicator != "none":
 		# 머리 위(HP바 바로 위) 도형 화살표 ▼ — 통통 튀는 바운스, 폰트 글리프 미사용
 		var arrow_col: Color = Color("#ffe066") if turn_indicator == "ally" else Color("#ff9a7a")

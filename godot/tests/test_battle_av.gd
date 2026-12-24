@@ -13,9 +13,13 @@ extends Node
 ##   8) Battle 통합: 전투 시작 초기화, 상단 턴 순서 바 6칸, 턴 건너뛰기 금지,
 ##      아군/적군 표시등, 속도 2배 연속 턴, 쿨다운 턴 감소, 궁극기(ult_select), 포획, 승리/패배/도망
 ##   9) UnitView: set_turn_indicator/set_dimmed, flash 종료 후 현재 톤 복귀
+##  10) 무대 배치: 5v5 전원(HP바·▼ 화살표·발밑 링 포함)이 상단 6턴 바 아래 ~ 하단 도크 위 안전 영역 안
+##  11) 별빛볼 대상 지정 모드(ball_select): 진입/취소 무소모, 특정 적 탭 지정, 성공·실패 시 턴·볼 소모 및 AV 진행
+##  12) 스킬 버튼 부제에 실제 skill.power 값(위력 N) 표시
 
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const BattleScene := preload("res://scenes/battle/Battle.tscn")
+const BattleScript := preload("res://scripts/battle/battle.gd")
 const UnitViewScript := preload("res://scripts/battle/unit_view.gd")
 const SAVE_PATH := "user://save.json"
 
@@ -79,6 +83,11 @@ func _main() -> void:
 	await _test_battle_cooldown_ticks_on_own_turn()
 	await _test_battle_ult_flow()
 	await _test_battle_catch_flow()
+	await _test_ball_select_mode()
+	await _test_ball_target_turn_consumption()
+	await _test_ball_last_enemy_victory()
+	await _test_skill_button_power()
+	await _test_battle_layout_bounds()
 	await _test_battle_victory()
 	await _test_battle_defeat()
 	await _test_battle_flee()
@@ -633,8 +642,58 @@ func _test_battle_ult_flow() -> void:
 	await get_tree().process_frame
 
 
+func _new_battle_fixed(n_allies: int, n_enemies: int, level: int = 12) -> Control:
+	## 아군 n_allies · 적군 n_enemies 마리로 고정한 전투를 만든다(배치·포획 테스트용).
+	GameState.new_game()
+	var species := [1, 4, 7, 2, 5]
+	for i in range(n_allies):
+		GameState.add_mon(BattleRules.make_mon(int(species[i % species.size()]), level))
+	var b = BattleScene.instantiate()
+	b.tile_type = "g"
+	get_tree().root.add_child(b)
+	for e in b.enemies:
+		var old = e.get("view")
+		if old != null and is_instance_valid(old):
+			old.queue_free()
+	b.enemies.clear()
+	for i in range(n_enemies):
+		var em := BattleRules.make_mon(4 + (i % 4), level)
+		var pos: Vector2 = b._stage_pos("enemy", i, n_enemies)
+		b.enemies.append({"mon": em, "x": pos.x, "y": pos.y, "view": null, "side": "enemy", "idx": i, "av": 0.0, "tie_roll": 0.0})
+	b._spawn_enemy_views(n_enemies)
+	b._begin_combat_phase()
+	return b
+
+
+func _to_ally_turn(b: Control) -> bool:
+	## 현재 행동자가 아군이 될 때까지 턴을 진행한다(적 공격은 실행하지 않음).
+	var guard := 0
+	while guard < 80:
+		guard += 1
+		if b.finished:
+			return false
+		if str(b.phase) == "ball_select":
+			b._cancel_ball_select()
+		if str(b.phase) != "combat":
+			return false
+		if b.turn_side == "player" and b.current_side == "ally":
+			return true
+		b._finish_unit_turn(b.current_unit)
+	return false
+
+
+func _force_equal_speed(b: Control) -> void:
+	## 모든 유닛 속도를 같게(10) 만든 뒤 AV 큐를 다시 시작해 연속 턴을 없앤다.
+	for u in b._all_units():
+		u["mon"]["spd"] = 10
+	_force_av(b._all_units(), {})
+	b.current_unit = {}
+	b.current_idx = -1
+	b._begin_next_turn()
+
+
 func _test_battle_catch_flow() -> void:
-	var b := _new_battle([1, 4, 7], [15, 15, 15])
+	var b := _new_battle_fixed(3, 3, 15)
 	GameState.bag["ball"] = 60
 	var target: Dictionary = b.enemies[0]
 	target["mon"]["hp"] = 1
@@ -642,12 +701,20 @@ func _test_battle_catch_flow() -> void:
 	for i in range(1, b.enemies.size()):
 		b.enemies[i]["mon"]["hp"] = 500
 		b.enemies[i]["mon"]["maxHp"] = 500
+	for a in b.allies:
+		a["mon"]["hp"] = 500
+		a["mon"]["maxHp"] = 500
 	var party_before := GameState.party.size()
 	var caught := false
-	for attempt in range(60):
-		if b.finished or str(b.phase) != "combat":
+	var guard := 0
+	while guard < 200 and not b.finished:
+		guard += 1
+		if not _to_ally_turn(b):
 			break
-		b._try_catch()
+		b._enter_ball_select()
+		if str(b.phase) != "ball_select":
+			break
+		b._throw_ball_at(0)
 		if int(target["mon"]["hp"]) <= 0:
 			caught = true
 			break
@@ -665,6 +732,285 @@ func _test_battle_catch_flow() -> void:
 		_check(not picked.is_empty() and str(picked["mon"].get("uid", "")) != str(target["mon"].get("uid", "")), "caught enemy excluded from AV queue")
 		# UI도 정상 갱신
 		_check(b._ui_root.find_child("TurnTimeline", true, false) != null, "timeline rebuilt after catch")
+	b.free()
+	await get_tree().process_frame
+
+
+func _test_ball_select_mode() -> void:
+	var b := _new_battle_fixed(3, 3, 12)
+	GameState.bag["ball"] = 5
+	for e in b.enemies:
+		e["mon"]["hp"] = 999
+		e["mon"]["maxHp"] = 999
+	for a in b.allies:
+		a["mon"]["hp"] = 999
+		a["mon"]["maxHp"] = 999
+	_check(_to_ally_turn(b), "ball mode: reached ally turn")
+	var actor_uid := str(b.current_unit["mon"].get("uid", ""))
+	var av_before := {}
+	for u in b._all_units():
+		av_before[_unit_key(u)] = float(u["av"])
+	b._enter_ball_select()
+	_eq_str(str(b.phase), "ball_select", "ball mode: enter ball_select")
+	_eq_int(int(GameState.bag["ball"]), 5, "ball mode: entering does not consume a ball")
+	_check(b._ui_root.find_child("BallSelectBanner", true, false) != null, "ball mode: guide banner shown")
+	_check(b._ui_root.find_child("BallCancelButton", true, false) != null, "ball mode: cancel button shown")
+	var guide: Label = b._ui_root.find_child("BallSelectGuide", true, false)
+	if guide != null:
+		_check(guide.text.contains("포획할 적을 선택하세요"), "ball mode: guide text asks to pick a target (got %s)" % guide.text)
+	var all_targetable := true
+	for e in b.enemies:
+		var v = e.get("view")
+		if v == null or not v.targetable:
+			all_targetable = false
+	_check(all_targetable, "ball mode: all living enemies get targetable highlight")
+	var ally_targetable := false
+	for a in b.allies:
+		if a.get("view") != null and a["view"].targetable:
+			ally_targetable = true
+	_check(not ally_targetable, "ball mode: allies are not targetable")
+	# 볼 버튼을 다시 누르면 취소 — 무소모
+	b._on_ball_button_pressed()
+	_eq_str(str(b.phase), "combat", "ball mode: ball button toggles cancel -> combat")
+	_eq_int(int(GameState.bag["ball"]), 5, "ball mode: cancel does not consume a ball")
+	_check(str(b.current_unit["mon"].get("uid", "")) == actor_uid, "ball mode: cancel keeps current actor")
+	var av_same := true
+	for u in b._all_units():
+		if not is_equal_approx(float(u["av"]), float(av_before[_unit_key(u)])):
+			av_same = false
+	_check(av_same, "ball mode: cancel does not advance AV")
+	var any_targetable := false
+	for e in b.enemies:
+		if e.get("view") != null and e["view"].targetable:
+			any_targetable = true
+	_check(not any_targetable, "ball mode: cancel clears targetable highlight")
+	# 취소 버튼 경로
+	b._enter_ball_select()
+	_eq_str(str(b.phase), "ball_select", "ball mode: re-enter ball_select")
+	var cancel_btn: Button = b._ui_root.find_child("BallCancelButton", true, false)
+	if cancel_btn != null:
+		cancel_btn.emit_signal("pressed")
+	_eq_str(str(b.phase), "combat", "ball mode: cancel button returns to combat")
+	# 적군 턴에는 진입 불가
+	_check(_to_ally_turn(b), "ball mode: back to ally turn")
+	b._finish_unit_turn(b.current_unit)
+	var guard := 0
+	while b.current_side != "enemy" and guard < 30 and not b.finished:
+		guard += 1
+		b._finish_unit_turn(b.current_unit)
+	if b.current_side == "enemy":
+		b._enter_ball_select()
+		_check(str(b.phase) == "combat", "ball mode: cannot enter during enemy turn")
+	# 볼 0개
+	_check(_to_ally_turn(b), "ball mode: ally turn before zero-ball check")
+	GameState.bag["ball"] = 0
+	b._enter_ball_select()
+	_check(str(b.phase) == "combat", "ball mode: cannot enter with zero balls")
+	GameState.bag["ball"] = 5
+	b.free()
+	await get_tree().process_frame
+
+
+func _test_ball_target_turn_consumption() -> void:
+	var b := _new_battle_fixed(3, 3, 15)
+	GameState.bag["ball"] = 300
+	var fail_idx := 1
+	var success_idx := 2
+	for i in range(b.enemies.size()):
+		b.enemies[i]["mon"]["hp"] = 500
+		b.enemies[i]["mon"]["maxHp"] = 500
+	for a in b.allies:
+		a["mon"]["hp"] = 500
+		a["mon"]["maxHp"] = 500
+	# 0번(가장 HP가 낮은 적)은 일부러 저체력으로 두어 지정한 적만 판정받는지 본다.
+	b.enemies[0]["mon"]["hp"] = 10
+	_force_equal_speed(b)
+	_check(_to_ally_turn(b), "ball throw: reached ally turn")
+	# 탭 히트 테스트: 지정한 적의 몸통 좌표를 누르면 그 적 인덱스가 나와야 한다.
+	for i in range(b.enemies.size()):
+		var tapped := Vector2(float(b.enemies[i]["x"]), float(b.enemies[i]["y"]) - 10.0)
+		_eq_int(b._enemy_at_point(tapped), i, "ball throw: tap hit-test picks enemy %d" % i)
+	_check(b._enemy_at_point(Vector2(2.0, 2.0)) == -1, "ball throw: tap on empty space hits nothing")
+	var party_before := GameState.party.size()
+	var saw_fail := false
+	var saw_success := false
+	var guard := 0
+	while (not saw_fail or not saw_success) and guard < 200 and not b.finished:
+		guard += 1
+		if not _to_ally_turn(b):
+			break
+		var actor: Dictionary = b.current_unit
+		var actor_uid := str(actor["mon"].get("uid", ""))
+		var success_alive := int(b.enemies[success_idx]["mon"]["hp"]) > 0
+		var target_idx := success_idx if success_alive and not saw_success else fail_idx
+		var was_success_attempt := target_idx == success_idx
+		if was_success_attempt:
+			b.enemies[success_idx]["mon"]["hp"] = 1
+		var target_uid := str(b.enemies[target_idx]["mon"].get("uid", ""))
+		var low_hp_before := int(b.enemies[0]["mon"]["hp"])
+		var balls_before := int(GameState.bag["ball"])
+		b._enter_ball_select()
+		_eq_str(str(b.phase), "ball_select", "ball throw: enters select mode")
+		b._throw_ball_at(target_idx)
+		_eq_int(int(GameState.bag["ball"]), balls_before - 1, "ball throw: consumes exactly one ball")
+		_eq_str(str(b.phase), "combat", "ball throw: returns to combat unless battle ended")
+		_eq_int(b.ball_target_idx, target_idx, "ball throw: targeted enemy recorded")
+		_check(str(b.current_unit["mon"].get("uid", "")) != actor_uid, "ball throw: current ally turn consumed -> next actor differs")
+		var caught := int(b.enemies[target_idx]["mon"]["hp"]) <= 0
+		if target_idx != 0:
+			_eq_int(int(b.enemies[0]["mon"]["hp"]), low_hp_before, "ball throw: non-targeted low-hp enemy untouched")
+		if was_success_attempt and caught:
+			saw_success = true
+			_eq_int(GameState.party.size(), party_before + 1, "ball throw: success adds the targeted enemy to party")
+			var pv := BattleRules.preview_turn_order(b._all_units(), 6)
+			var has_caught := false
+			for u in pv:
+				if str(u["mon"].get("uid", "")) == target_uid:
+					has_caught = true
+			_check(not has_caught, "ball throw: caught enemy immediately removed from AV preview")
+			var peek := BattleRules.peek_next_unit(b._all_units())
+			_check(not peek.is_empty() and str(peek["mon"].get("uid", "")) != target_uid, "ball throw: caught enemy removed from AV queue")
+		elif not caught:
+			if was_success_attempt:
+				b.enemies[success_idx]["mon"]["hp"] = 500
+			else:
+				saw_fail = true
+				var expected_party := party_before + (1 if int(b.enemies[success_idx]["mon"]["hp"]) <= 0 else 0)
+				_eq_int(GameState.party.size(), expected_party, "ball throw: failure keeps party size")
+	_check(saw_fail, "ball throw: failure case exercised (turn and ball still consumed)")
+	_check(saw_success, "ball throw: success case exercised on chosen enemy")
+	b.free()
+	await get_tree().process_frame
+
+
+func _test_ball_last_enemy_victory() -> void:
+	var b := _new_battle_fixed(2, 1, 12)
+	GameState.bag["ball"] = 200
+	for a in b.allies:
+		a["mon"]["hp"] = 500
+		a["mon"]["maxHp"] = 500
+	_force_equal_speed(b)
+	var result_holder := {"result": ""}
+	b.battle_finished.connect(func(r: Dictionary) -> void: result_holder["result"] = str(r.get("result", "")))
+	var caught := false
+	var guard := 0
+	while guard < 200 and not b.finished:
+		guard += 1
+		if not _to_ally_turn(b):
+			break
+		b.enemies[0]["mon"]["hp"] = 1
+		b.enemies[0]["mon"]["maxHp"] = 500
+		b._enter_ball_select()
+		b._throw_ball_at(0)
+		if int(b.enemies[0]["mon"]["hp"]) <= 0:
+			caught = true
+	_check(caught, "ball victory: last enemy caught")
+	_check(b.finished, "ball victory: battle finished when all enemies are caught")
+	_eq_str(str(b.phase), "msg", "ball victory: victory message phase shown")
+	b._advance_msg()
+	_eq_str(str(result_holder["result"]), "win", "ball victory: win emitted")
+	b.free()
+	await get_tree().process_frame
+
+
+func _test_skill_button_power() -> void:
+	var b := _new_battle_fixed(3, 3, 20)
+	_check(_to_ally_turn(b), "skill power: reached ally turn")
+	var ally: Dictionary = b.allies[b.current_idx]
+	var ids: Array = b._ally_skill_ids(ally["mon"])
+	_check(not ids.is_empty(), "skill power: current ally has skills")
+	for raw in ids:
+		var sid := str(raw)
+		var sk: Dictionary = GameData.get_skill(sid)
+		var power := int(round(float(sk.get("power", 20))))
+		_check(power > 0, "skill power: %s has positive power" % sid)
+		var btn: Button = b._ui_root.find_child("Skill_%s" % sid, true, false)
+		_check(btn != null, "skill power: button exists for %s" % sid)
+		if btn == null:
+			continue
+		var sub: Label = btn.find_child("Sub", true, false)
+		_check(sub != null, "skill power: sub label exists for %s" % sid)
+		if sub == null:
+			continue
+		_check(sub.text.contains("위력 %d" % power), "skill power: '%s' shows actual power %d (text=%s)" % [sid, power, sub.text])
+		var kind_word := "범위" if str(sk.get("kind", "single")) == "aoe" else "단일"
+		_check(sub.text.contains(kind_word), "skill power: '%s' shows kind %s" % [sid, kind_word])
+		_check(sub.text.contains("READY") or sub.text.contains("턴"), "skill power: '%s' shows cooldown state" % sid)
+	# 그 위력 값이 실제 피해 공식 do_side_dmg의 power 인자와 같은지
+	var first_sk: Dictionary = GameData.get_skill(str(ids[0]))
+	var dmg_res := BattleRules.do_side_dmg(ally["mon"], b.enemies[0]["mon"], float(first_sk.get("power", 20)), str(first_sk.get("el", "neutral")))
+	_check(int(dmg_res.get("dmg", 0)) >= 2, "skill power: displayed power drives BattleRules.do_side_dmg")
+	# 볼 대상 지정 중에는 스킬 발동 불가(버튼 비활성)
+	GameState.bag["ball"] = 3
+	b._enter_ball_select()
+	var any_enabled := false
+	for raw in ids:
+		var btn2: Button = b._ui_root.find_child("Skill_%s" % str(raw), true, false)
+		if btn2 != null and not btn2.disabled:
+			any_enabled = true
+	_check(not any_enabled, "skill power: skill buttons disabled during ball_select")
+	b.free()
+	await get_tree().process_frame
+
+
+func _test_battle_layout_bounds() -> void:
+	var b := _new_battle_fixed(5, 5, 12)
+	var timeline: Control = b._ui_root.find_child("TurnTimeline", true, false)
+	var dock: Control = b._ui_root.find_child("Dock", true, false)
+	_check(timeline != null, "layout: TurnTimeline exists")
+	_check(dock != null, "layout: Dock exists")
+	if timeline == null or dock == null:
+		b.free()
+		await get_tree().process_frame
+		return
+	var tl_rect := timeline.get_global_rect()
+	var dock_rect := dock.get_global_rect()
+	print("layout: viewport=%s timeline_bottom=%.1f dock_top=%.1f" % [str(b.get_viewport_rect().size), tl_rect.end.y, dock_rect.position.y])
+	_eq_int(b.allies.size(), 5, "layout: 5 allies on stage")
+	_eq_int(b.enemies.size(), 5, "layout: 5 enemies on stage")
+	var vp_w := b.get_viewport_rect().size.x
+	var all_inside := true
+	var min_margin_top := INF
+	var min_margin_bottom := INF
+	for side in ["ally", "enemy"]:
+		var arr: Array = b.allies if side == "ally" else b.enemies
+		for i in range(arr.size()):
+			var u: Dictionary = arr[i]
+			var v = u.get("view")
+			_check(v != null and is_instance_valid(v), "layout: %s %d has a UnitView" % [side, i])
+			if v == null:
+				continue
+			var top_y: float = v.position.y + v.footprint_top()
+			var bottom_y: float = v.position.y + v.footprint_bottom()
+			min_margin_top = minf(min_margin_top, top_y - tl_rect.end.y)
+			min_margin_bottom = minf(min_margin_bottom, dock_rect.position.y - bottom_y)
+			_check(top_y >= tl_rect.end.y + 4.0, "layout: %s %d top %.1f below timeline %.1f (+4)" % [side, i, top_y, tl_rect.end.y])
+			_check(bottom_y <= dock_rect.position.y - 4.0, "layout: %s %d bottom %.1f above dock %.1f (-4)" % [side, i, bottom_y, dock_rect.position.y])
+			_check(v.position.x - 28.0 >= 0.0 and v.position.x + 28.0 <= vp_w, "layout: %s %d horizontally inside viewport" % [side, i])
+			if top_y < tl_rect.end.y + 4.0 or bottom_y > dock_rect.position.y - 4.0:
+				all_inside = false
+	_check(all_inside, "layout: all 5v5 units within safe band (top margin %.1f, bottom margin %.1f)" % [min_margin_top, min_margin_bottom])
+	_check(min_margin_top >= 4.0 and min_margin_bottom >= 4.0, "layout: both top and bottom margins >= 4px")
+	var ally_right := -INF
+	for a in b.allies:
+		ally_right = maxf(ally_right, float(a["x"]) + 28.0)
+	var enemy_left := INF
+	for e in b.enemies:
+		enemy_left = minf(enemy_left, float(e["x"]) - 28.0)
+	_check(ally_right < enemy_left, "layout: ally and enemy rows do not overlap (%.1f < %.1f)" % [ally_right, enemy_left])
+	# 실제 배포 비율(640×360 논리, 16:9)에서 1~5마리 모든 슬롯이 상단 바(54) ~ 하단 도크(226) 안에 들어오는지 경계 검증
+	var vp169 := Vector2(640.0, 360.0)
+	var tl_169 := 54.0
+	var dock_169 := 360.0 - 134.0
+	for n in range(1, 6):
+		for side in ["ally", "enemy"]:
+			for i in range(n):
+				var p: Vector2 = BattleScript.stage_slot_position(side, i, n, vp169)
+				var top2: float = p.y + UnitViewScript.arrow_top_for(BattleScript.UNIT_HP_OFFSET_Y)
+				var bot2: float = p.y + UnitViewScript.ring_bottom_for(BattleScript.UNIT_SHADOW_Y, BattleScript.UNIT_RING_RADIUS)
+				_check(top2 >= tl_169 + 4.0, "layout 16:9: %s n=%d idx=%d top %.1f below timeline" % [side, n, i, top2])
+				_check(bot2 <= dock_169 - 4.0, "layout 16:9: %s n=%d idx=%d bottom %.1f above dock" % [side, n, i, bot2])
+				_check(p.x - 28.0 >= 0.0 and p.x + 28.0 <= vp169.x, "layout 16:9: %s n=%d idx=%d horizontally inside" % [side, n, i])
 	b.free()
 	await get_tree().process_frame
 
