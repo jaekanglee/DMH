@@ -14,6 +14,7 @@ func _ready() -> void:
 	await _test_battle_cards_show_level()
 	await _test_defense_ground_fills_screen()
 	await _test_dex_detail_fits()
+	await _test_monster_detail_fits()
 	print("=== RESULT: PASS=%d FAIL=%d ===" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -99,4 +100,44 @@ func _test_dex_detail_fits() -> void:
 			await _frames()
 			var bottom: float = p.detail.get_parent().get_global_rect().end.y
 			_check(bottom <= 350.0, "dex detail fits: %s rare=%s (bottom %.0f)" % [GameData.species[id]["name"], has_rare, bottom])
+	vp.free()
+
+
+func _test_monster_detail_fits() -> void:
+	## 진화·놓아주기 확인 줄과 못 놓아주는 안내까지 640×360 안에 들어가야 한다.
+	var vp := SubViewport.new()
+	vp.size = Vector2i(640, 360)
+	add_child(vp)
+	var p = load("res://scenes/ui/MonsterDetailPanel.tscn").instantiate()
+	vp.add_child(p)
+	var window: Control = p.find_children("*", "PanelContainer", true, false)[0]
+	for id in GameData.species:
+		GameState.new_game()
+		for i in range(2):
+			var mon := BattleRules.make_mon(int(id), 50)
+			for slot in GameState.HARNESS_SLOT_ORDER:
+				mon["harness"][slot] = BattleRules.roll_harness(slot, "S", "정원")
+			mon["rare"] = true
+			mon["locked"] = false
+			GameState.add_mon(mon)
+		p.set_party_index(1)
+		var states := {"plain": func() -> void: pass, "evolve": func() -> void:
+			if p._evolve_btn.visible:
+				p._on_evolve_pressed(),
+			"release": func() -> void: p._set_release_asking(true),
+			"locked": func() -> void: GameState.toggle_lock(1),
+			"last": func() -> void:
+				GameState.toggle_lock(1)
+				GameState.party[0]["hp"] = 0
+				GameState.party_changed.emit(),
+			"bag full": func() -> void:
+				GameState.party[0]["hp"] = 1
+				for i in range(GameState.MAX_HARNESS_BAG):
+					GameState.harness_bag.append({})
+				GameState.party_changed.emit()}
+		for state in states:
+			states[state].call()
+			await _frames()
+			var end := window.get_global_rect().end
+			_check(end.x <= 627.0 and end.y <= 355.0, "monster detail fits: %s %s (%s)" % [GameData.species[id]["name"], state, end])
 	vp.free()

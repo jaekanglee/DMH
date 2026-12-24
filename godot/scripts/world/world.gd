@@ -81,6 +81,9 @@ var _dialog_root: Control = null
 var _dialog_panel: PanelContainer = null
 var _dialog_label: Label = null
 var _overlay: Control = null
+## 파티 목록 보기 순서("" = 파티 순서)와, 상세를 보고 돌아올 때 되살릴 스크롤 위치
+var _party_sort := ""
+var _party_scroll := 0
 
 var _free_pos := Vector2.ZERO
 var _dir := "down"
@@ -598,6 +601,7 @@ func _on_menu_requested() -> void:
 
 
 func _on_menu_party_requested() -> void:
+	_party_scroll = 0
 	_open_party_list("detail")
 
 
@@ -662,7 +666,7 @@ func _open_equip_target_picker(slot: String) -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(grid)
 
-	for i in range(GameState.party.size()):
+	for i in _party_order():
 		grid.add_child(_make_party_card(i, "equip", slot))
 
 	_open_overlay(root)
@@ -709,9 +713,15 @@ func _open_party_list(mode: String = "detail", slot: String = "") -> void:
 		var slot_meta: Dictionary = UiKit.slot_meta(slot)
 		pick_title = "[파티] %s 장비를 장착할 도트몬 선택" % str(slot_meta.get("label", slot))
 	var title_text: String = pick_title if mode == "equip" else ("[파티] 도트몬 덱 (%d마리 보유)" % GameState.party.size())
-	_make_title_row(column, title_text)
+	var title_row := _make_title_row(column, title_text)
+	if mode == "detail":
+		for option in [["", "파티순"], ["level", "레벨순"], ["element", "속성순"]]:
+			var btn := UiKit.make_button(option[1], _party_sort == option[0])
+			btn.pressed.connect(_set_party_sort.bind(option[0]))
+			title_row.add_child(btn)
+			title_row.move_child(btn, -2)
 
-	var hint_text := "전투 시작 시 덱에서 최대 5마리를 골라 출전해요. 탭하면 상세·장비·스킬을 볼 수 있어요."
+	var hint_text := "전투마다 최대 5마리가 출전해요. 물약은 선두가 받아요. 탭하면 상세 보기와 놓아주기를 할 수 있어요."
 	if mode == "equip":
 		var slot_meta2: Dictionary = UiKit.slot_meta(slot)
 		hint_text = "이 몬스터의 %s 부위에 방금 고른 장비를 장착할 수 있어요." % str(slot_meta2.get("label", slot))
@@ -741,10 +751,34 @@ func _open_party_list(mode: String = "detail", slot: String = "") -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(grid)
 
-	for i in range(GameState.party.size()):
+	for i in _party_order():
 		grid.add_child(_make_party_card(i, mode, slot))
 
 	_open_overlay(root)
+	if mode == "detail":
+		await get_tree().process_frame  # 카드 배치가 끝나야 스크롤할 수 있다
+		if is_instance_valid(scroll):
+			scroll.scroll_vertical = _party_scroll
+			scroll.get_v_scroll_bar().value_changed.connect(func(v: float) -> void: _party_scroll = int(v))
+
+
+func _set_party_sort(sort: String) -> void:
+	_party_sort = sort
+	_party_scroll = 0
+	_open_party_list("detail")
+
+
+func _party_order() -> Array:
+	## 화면에 보일 순서대로 늘어놓은 파티 번호. 실제 파티 순서는 바꾸지 않는다.
+	var order := range(GameState.party.size())
+	var els: Array = GameData.elements.keys()
+	var key := func(i: int) -> Array:
+		var mon: Dictionary = GameState.party[i]
+		var el := els.find(str(GameData.get_species(int(mon["speciesId"]))["el"])) if _party_sort == "element" else 0
+		return [el, -int(mon["level"]), i]
+	if _party_sort != "":
+		order.sort_custom(func(a: int, b: int) -> bool: return key.call(a) < key.call(b))
+	return order
 
 
 func _make_party_card(idx: int, mode: String, slot: String) -> PanelContainer:
@@ -785,7 +819,7 @@ func _make_party_card(idx: int, mode: String, slot: String) -> PanelContainer:
 	top.add_theme_constant_override("separation", 4)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(top)
-	var name_label := UiKit.make_label("%s Lv.%d" % [str(mon.get("name", "?")), int(mon.get("level", 1))], 11,
+	var name_label := UiKit.make_label("Lv.%d %s" % [int(mon.get("level", 1)), str(mon.get("name", "?"))], 11,
 		UiKit.COLOR_TEXT_DIM if dead else UiKit.COLOR_TEXT)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -802,7 +836,8 @@ func _make_party_card(idx: int, mode: String, slot: String) -> PanelContainer:
 	if dead:
 		top.add_child(UiKit.make_pill("기절", 8, UiKit.COLOR_RED, UiKit.COLOR_RED, Color(0.97, 0.44, 0.44, 0.16), 8))
 
-	var hp_label := UiKit.make_label("HP %d / %d · 신뢰도 %d" % [hp, max_hp, int(mon.get("trust", 0))], 9, UiKit.COLOR_TEXT_MUTED)
+	var hp_label := UiKit.make_label("%sHP %d / %d · 신뢰도 %d%s" % ["선두 · " if idx == 0 else "", hp, max_hp,
+		int(mon.get("trust", 0)), " · 잠금" if GameState.is_locked(mon) else ""], 9, UiKit.COLOR_TEXT_MUTED)
 	hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(hp_label)
 

@@ -116,7 +116,7 @@ func _test_world_lists() -> void:
 	var list: Control = w._overlay
 	await _check_drag(list, "party")
 	_check(w._overlay == list, "party: dragging does not open a card")
-	w._open_party_list("detail")
+	w._on_menu_party_requested()
 	await _frames()
 	_tap(w._overlay.find_child("PartyCard0", true, false).get_global_rect().get_center())
 	_check(w._overlay.get("party_index") == 0, "party: tapping opens the detail")

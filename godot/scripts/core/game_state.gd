@@ -21,6 +21,8 @@ const START_GOLD := 400
 const START_TOWN_ID := "gold"
 const START_BAG := {"ball": 8, "potion": 4, "berry": 1, "scroll": 1}
 const MAX_HARNESS_BAG := 30
+## 놓아줄 때 레벨당 돌려받는 골드. 볼 값(100G)보다 싸게 두어 잡아서 되파는 벌이가 되지 않게 한다.
+const RELEASE_GOLD_PER_LEVEL := 5
 const HARNESS_SLOT_ORDER := ["head", "body", "gloves", "legs"]
 const SKILL_SLOT_COUNTS := {"single": 3, "aoe": 2}
 
@@ -93,6 +95,64 @@ func spend_gold(amount: int) -> bool:
 func add_mon(mon: Dictionary) -> void:
 	party.append(mon)
 	party_changed.emit()
+
+
+func is_locked(mon: Dictionary) -> bool:
+	## 놓아주기 잠금. 직접 바꾼 적이 없으면 희귀색만 잠겨 있다.
+	return bool(mon.get("locked", mon.get("rare", false)))
+
+
+func toggle_lock(party_idx: int) -> void:
+	var mon: Dictionary = party[party_idx]
+	mon["locked"] = not is_locked(mon)
+	save_game()
+	party_changed.emit()
+
+
+func move_to_front(party_idx: int) -> void:
+	party.push_front(party.pop_at(party_idx))
+	save_game()
+	party_changed.emit()
+
+
+func release_value(mon: Dictionary) -> int:
+	return int(mon["level"]) * RELEASE_GOLD_PER_LEVEL
+
+
+func release_error(party_idx: int) -> String:
+	## 놓아줄 수 없는 까닭. 놓아줄 수 있으면 "".
+	if party_idx < 0 or party_idx >= party.size():
+		return "도트몬을 찾을 수 없어요."
+	var mon: Dictionary = party[party_idx]
+	if is_locked(mon):
+		return "잠겨 있어요. 잠금을 먼저 풀어 주세요."
+	var others := party.duplicate()
+	others.remove_at(party_idx)
+	if not others.any(BattleRules.can_fight):
+		return "싸울 수 있는 도트몬이 1마리는 남아야 해요."
+	if harness_bag.size() + _worn_gear(mon).size() > MAX_HARNESS_BAG:
+		return "장비 가방이 가득 차서 장비를 돌려받을 수 없어요."
+	return ""
+
+
+func release_mon(party_idx: int, now: int = -1) -> String:
+	## 도트몬을 놓아주고 골드와 장비를 돌려받는다. 성공하면 "", 실패하면 안내 문구를 돌려준다.
+	var error := release_error(party_idx)
+	if error != "":
+		return error
+	tick_garden(now)  # 일하던 몫을 먼저 정산한다
+	var mon: Dictionary = party.pop_at(party_idx)
+	for item in _worn_gear(mon):
+		harness_bag.push_front(item)
+	add_gold(release_value(mon))
+	save_game()
+	harness_bag_changed.emit()
+	party_changed.emit()
+	return ""
+
+
+func _worn_gear(mon: Dictionary) -> Array:
+	return mon["harness"].values().filter(func(item: Variant) -> bool: return typeof(item) == TYPE_DICTIONARY)
 
 
 func dex_state(species_id: int) -> String:
