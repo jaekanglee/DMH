@@ -112,7 +112,7 @@ func _test_all_fainted_cannot_enter() -> void:
 func _battle(ally_ids: Array) -> Control:
 	_party(ally_ids, 12)
 	var b = BattleScene.instantiate()
-	b.tile_type = "g"
+	b.zone = "금빛마을"
 	add_child(b)
 	b.set_process(false)
 	b.enemies.resize(1)

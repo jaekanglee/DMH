@@ -21,6 +21,9 @@ var vfx_presets: Dictionary = {}
 var motion_presets: Dictionary = {}
 ## 정원 시설·자원·제작법 (scripts/garden/garden_rules.gd가 읽는다)
 var garden: Dictionary = {}
+## 진화(종 id → 다음 종·필요 레벨)와 구역별 야생 출현표(WorldMap.zone_info() 이름 → 종·레벨)
+var evolutions: Dictionary = {}
+var spawns: Dictionary = {}
 
 ## 로드 실패 사유. 비어 있으면 정상.
 var load_errors: PackedStringArray = PackedStringArray()
@@ -41,6 +44,8 @@ func reload() -> void:
 	vfx_presets = _load_json("vfx_presets.json")
 	motion_presets = _load_json("motion_presets.json")
 	garden = _load_json("garden.json")
+	evolutions = _read_section("evolutions.json", "evolutions")
+	spawns = _read_section("spawns.json", "spawns")
 	data_loaded.emit()
 
 

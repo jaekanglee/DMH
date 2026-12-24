@@ -20,6 +20,9 @@ var party_index: int = -1
 
 var _shell_ready: bool = false
 var _title_label: Label
+var _evolve_btn: Button
+## 진화 확인을 기다리는 도트몬 uid — 되돌릴 수 없어 같은 버튼을 두 번 눌러야 진화한다.
+var _evolve_confirm_uid: String = ""
 var _empty_label: Label
 var _body_row: HBoxContainer
 var _sprite_rect: TextureRect
@@ -52,6 +55,7 @@ func _ready() -> void:
 ## 표시할 파티 인덱스 지정 (-1이면 빈 상태).
 func set_party_index(idx: int) -> void:
 	party_index = idx
+	_evolve_confirm_uid = ""
 	if _shell_ready:
 		_refresh()
 
@@ -86,6 +90,10 @@ func _build_shell() -> void:
 	_title_label = UiKit.make_label("몬스터 상세", 14, UiKit.COLOR_TEXT)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(_title_label)
+
+	_evolve_btn = UiKit.make_button("", true)
+	_evolve_btn.pressed.connect(_on_evolve_pressed)
+	title_row.add_child(_evolve_btn)
 
 	var close_btn := UiKit.make_button("목록")
 	close_btn.pressed.connect(_on_close_pressed)
@@ -221,6 +229,32 @@ func _build_skill_section(parent: VBoxContainer) -> void:
 	_skill_section.add_child(_skill_grid)
 
 
+func _on_evolve_pressed() -> void:
+	var uid := str(_current_mon().get("uid", ""))
+	if _evolve_confirm_uid != uid:
+		_evolve_confirm_uid = uid
+		_refresh_evolve_button()
+		return
+	_evolve_confirm_uid = ""
+	GameState.evolve_mon(party_index)
+
+
+func _refresh_evolve_button() -> void:
+	var mon := _current_mon()
+	var evo := BattleRules.evolution_of(mon)
+	_evolve_btn.visible = not evo.is_empty()
+	if evo.is_empty():
+		return
+	_evolve_btn.disabled = not BattleRules.can_evolve(mon)
+	if _evolve_btn.disabled:
+		_evolve_btn.text = "Lv.%d 진화" % int(evo["level"])
+	elif _evolve_confirm_uid == str(mon.get("uid", "")):
+		var next: Dictionary = GameData.get_species(int(evo["to"]))
+		_evolve_btn.text = "%s(%s)로 진화할까요? 한 번 더 누르세요" % [str(next["name"]), str(UiKit.element_info(str(next["el"])).get("name", ""))]
+	else:
+		_evolve_btn.text = "진화하기"
+
+
 func _on_close_pressed() -> void:
 	closed.emit()
 
@@ -251,6 +285,7 @@ func _refresh() -> void:
 	var mon := _current_mon()
 	var has_mon := not mon.is_empty()
 	_empty_label.visible = not has_mon
+	_refresh_evolve_button()
 	_body_row.visible = has_mon
 	if not has_mon:
 		_title_label.text = "몬스터 상세"

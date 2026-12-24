@@ -57,15 +57,8 @@ const ROLE_COLORS := {
 	"support": Color("#4ade80"),
 }
 
-## 출현 풀·레벨 (MIGRATION_SPEC §3.2)
-const SPAWN_TABLE := {
-	"g": {"pool": [4, 5, 6, 7], "min": 2, "max": 4},
-	"f": {"pool": [7, 8, 9, 10], "min": 4, "max": 6},
-	"s": {"pool": [8, 9, 10, 11, 12], "min": 5, "max": 8},
-}
-
-## Main이 씬을 만들고 add_child 하기 전에 지정한다: "g" | "f" | "s"
-var tile_type: String = "g"
+## 야생 조우가 일어난 구역(WorldMap.zone_info() 이름) — Main이 add_child 하기 전에 지정한다. 출현 종·레벨은 data/spawns.json.
+var zone: String = "금빛마을"
 
 var phase: String = "deploy"  # deploy | combat | ult_select | ball_select | skill_target | msg
 var ball_target_idx: int = -1  # ball_select 모드에서 마지막으로 탭한 적 인덱스(연출·테스트 참고용)
@@ -235,8 +228,8 @@ static func stage_slot_position(side: String, idx: int, count: int, viewport_siz
 # ---- 전투 시작 ----
 
 func _start_wild_battle() -> void:
-	## index.html startWildBattle(): 1~5마리 무리(초반엔 출전 가능한 파티 + 1 이하), 타일별 출현 풀·레벨, dex.seen 기록.
-	var table: Dictionary = SPAWN_TABLE.get(tile_type, SPAWN_TABLE["g"])
+	## index.html startWildBattle(): 1~5마리 무리(초반엔 출전 가능한 파티 + 1 이하), 구역별 출현 풀·레벨, dex.seen 기록.
+	var table: Dictionary = GameData.spawns[zone]
 	var pool: Array = table["pool"]
 	var min_lv := int(table["min"])
 	var max_lv := int(table["max"])
@@ -942,12 +935,16 @@ func _win_wild_battle() -> void:
 		gold += lv * 24
 	GameState.add_gold(gold)
 	var learned_notes: Array[String] = []
+	var evolvable: Array[String] = []
 	for a in allies:
 		if int(a["mon"].get("hp", 0)) <= 0:
 			continue
+		var could_evolve := BattleRules.can_evolve(a["mon"])
 		BattleRules.add_exp(a["mon"], exp_total)
 		BattleRules.gain_trust(a["mon"], 1)
 		var lvl_res: Dictionary = BattleRules.process_level_ups_with_unlocks(a["mon"])
+		if not could_evolve and BattleRules.can_evolve(a["mon"]):
+			evolvable.append(str(a["mon"].get("name", "몬스터")))
 		var learned: Array = lvl_res.get("learned_skills", [])
 		if not learned.is_empty():
 			var mon_name := str(a["mon"].get("name", "몬스터"))
@@ -957,6 +954,8 @@ func _win_wild_battle() -> void:
 	GameState.party_changed.emit()
 	GameState.save_game()
 	var text := "전투 승리! (%d마리 처치) · +%dEXP · +%dG · 신뢰도 UP!" % [enemies.size(), exp_total, gold]
+	if not evolvable.is_empty():
+		text += " · %s 진화 가능!" % ", ".join(evolvable)
 	var lines: Array[String] = [text]
 	var learned_summary := BattleRules.summarize_learned_notes(learned_notes)
 	if learned_summary != "":
