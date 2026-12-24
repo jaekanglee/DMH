@@ -88,6 +88,21 @@ func add_mon(mon: Dictionary) -> void:
 	party_changed.emit()
 
 
+func dex_state(species_id: int) -> String:
+	## 도감 기록 단계: "caught"(포획) | "seen"(발견) | ""(미발견)
+	for state in ["caught", "seen"]:
+		if dex.get(state, {}).has(str(species_id)):
+			return state
+	return ""
+
+
+func dex_count(state: String) -> int:
+	## 해당 단계에 이른 종 수. 포획한 종은 발견에도 포함한다.
+	return GameData.species.keys().filter(func(id: String) -> bool:
+		var current := dex_state(int(id))
+		return current == "caught" or (current != "" and current == state)).size()
+
+
 func discover_town(town_id: String) -> bool:
 	if discovered.get(town_id, false):
 		return false

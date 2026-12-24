@@ -8,7 +8,7 @@ extends Node2D
 ##   · g/f/s 타일 19% 확률 야생 조우 → battle_requested(zone)
 ##   · 자동 습격 OFF: 거점 보유 시에도 카운트다운으로 자동 진입하지 않음
 ##     (거점 코어 → 거점 패널의 「습격 방어 시작」으로 직접 진입할 때만 defense_requested(town_id))
-##   · WorldHud.tscn + MenuDrawer / BagPanel / MonsterDetailPanel / SlotEquipPanel 마운트·연결
+##   · WorldHud.tscn + MenuDrawer / BagPanel / DexPanel / MonsterDetailPanel / SlotEquipPanel 마운트·연결
 ##
 ## 씬 전환은 씬-로컬 시그널(battle_requested · defense_requested)로만 Main에 알린다.
 
@@ -27,6 +27,7 @@ const UiKit := preload("res://scripts/ui/ui_style.gd")
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/WorldHud.tscn")
 const MENU_SCENE: PackedScene = preload("res://scenes/ui/MenuDrawer.tscn")
 const BAG_SCENE: PackedScene = preload("res://scenes/ui/BagPanel.tscn")
+const DEX_SCENE: PackedScene = preload("res://scenes/ui/DexPanel.tscn")
 const DETAIL_SCENE: PackedScene = preload("res://scenes/ui/MonsterDetailPanel.tscn")
 const SLOT_EQUIP_SCENE: PackedScene = preload("res://scenes/ui/SlotEquipPanel.tscn")
 
@@ -519,6 +520,7 @@ func _on_menu_requested() -> void:
 	menu.closed.connect(_close_overlay)
 	menu.party_requested.connect(_on_menu_party_requested)
 	menu.bag_requested.connect(_on_menu_bag_requested)
+	menu.dex_requested.connect(_open_dex_panel)
 	_open_overlay(menu)
 
 
@@ -535,6 +537,12 @@ func _open_bag_panel() -> void:
 	panel.closed.connect(_close_overlay)
 	panel.harness_selected.connect(_on_bag_harness_selected)
 	panel.open_equip_requested.connect(_on_bag_open_equip_requested)
+	_open_overlay(panel)
+
+
+func _open_dex_panel() -> void:
+	var panel = DEX_SCENE.instantiate()
+	panel.closed.connect(_close_overlay)
 	_open_overlay(panel)
 
 

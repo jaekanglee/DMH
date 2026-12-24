@@ -4,16 +4,18 @@ extends Control
 ## 구성:
 ##   헤더: "메뉴" 제목 + 닫기 버튼
 ##   요약 배지: 보유 골드 · 거점 수(claimed_base_count() / town_count()) · 파티 수
-##   타일 3종: [파티] 파티(몬스터 상세) · [가방] 가방 · [저장] 저장 (+ 저장 완료 피드백 토스트)
+##   타일 4종: [파티] 파티(몬스터 상세) · [가방] 가방 · [도감] 도감 · [저장] 저장 (+ 저장 완료 피드백 토스트)
 ##   배경 탭 / 닫기 버튼 / Esc → closed()
 ## 시그널:
 ##   party_requested()  — 파티/몬스터 상세 열기 요청
 ##   bag_requested()    — 가방 열기 요청
+##   dex_requested()    — 도감 열기 요청
 ##   save_requested()   — 저장 버튼 눌림 (GameState.save_game()을 직접 호출한 뒤에도 발생)
 ##   closed()           — 닫기 / 배경 탭 / Esc
 
 signal party_requested()
 signal bag_requested()
+signal dex_requested()
 signal save_requested()
 signal closed()
 
@@ -30,6 +32,7 @@ var _base_label: Label
 var _party_label: Label
 var _party_desc_label: Label
 var _bag_desc_label: Label
+var _dex_desc_label: Label
 var _save_desc_label: Label
 var _feedback_panel: PanelContainer
 var _feedback_label: Label
@@ -111,10 +114,10 @@ func _build() -> void:
 	var subtitle := UiKit.make_label("무엇을 열까요? — 타일을 선택하세요.", 10, UiKit.COLOR_TEXT_MUTED)
 	column.add_child(subtitle)
 
-	# ---- 액션 타일 3종 ----
+	# ---- 액션 타일 4종 ----
 	var grid := GridContainer.new()
 	grid.name = "TileGrid"
-	grid.columns = 3
+	grid.columns = 4
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
@@ -132,6 +135,12 @@ func _build() -> void:
 	grid.add_child(bag_panel)
 	_bag_desc_label = bag_tile["desc"]
 	UiKit.attach_click(bag_panel, _on_bag_pressed)
+
+	var dex_tile := _make_tile("[도감]", "도감", UiKit.COLOR_CYAN_SOFT)
+	var dex_panel: PanelContainer = dex_tile["tile"]
+	grid.add_child(dex_panel)
+	_dex_desc_label = dex_tile["desc"]
+	UiKit.attach_click(dex_panel, _on_dex_pressed)
 
 	var save_tile := _make_tile("[저장]", "저장", UiKit.COLOR_TEXT_MUTED)
 	var save_panel: PanelContainer = save_tile["tile"]
@@ -251,6 +260,7 @@ func refresh() -> void:
 	_party_label.text = "파티 %d마리" % party_count
 	_party_desc_label.text = "%d마리 보유 · 몬스터 상세" % party_count
 	_bag_desc_label.text = "%dG · 장비 %d개" % [GameState.gold, harness_count]
+	_dex_desc_label.text = "포획 %d/%d" % [GameState.dex_count("caught"), GameData.species_count()]
 	_save_desc_label.text = "진행 상황 기록"
 
 
@@ -273,6 +283,10 @@ func _on_party_pressed() -> void:
 
 func _on_bag_pressed() -> void:
 	bag_requested.emit()
+
+
+func _on_dex_pressed() -> void:
+	dex_requested.emit()
 
 
 func _on_save_pressed() -> void:
