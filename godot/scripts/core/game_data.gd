@@ -16,6 +16,9 @@ var element_multipliers: Dictionary = {}
 var towns: Dictionary = {}
 var harness: Dictionary = {}
 var fusion_ults: Dictionary = {}
+## 2층 VFX 프리셋(9속성 × 5모양) · 3층 트윈 모션 프리셋(4패턴 + 타격감) — SPECIES_COMBAT_DESIGN §3·§4
+var vfx_presets: Dictionary = {}
+var motion_presets: Dictionary = {}
 
 ## 로드 실패 사유. 비어 있으면 정상.
 var load_errors: PackedStringArray = PackedStringArray()
@@ -33,6 +36,8 @@ func reload() -> void:
 	towns = _read_section("towns.json", "towns")
 	harness = _load_json("harness.json")
 	fusion_ults = _load_json("fusion_ults.json")
+	vfx_presets = _load_json("vfx_presets.json")
+	motion_presets = _load_json("motion_presets.json")
 	data_loaded.emit()
 
 
@@ -130,6 +135,41 @@ func element_multiplier(attack_element: String, defend_element: String) -> float
 	if def_strong.has(attack_element):
 		return float(element_multipliers.get("resisted", 0.75))
 	return float(element_multipliers.get("neutral", 1.0))
+
+
+## ---- 2층 VFX · 3층 모션 프리셋 조회 ----
+
+func get_vfx_shape(shape_id: String) -> Dictionary:
+	## 모양(bolt/strike/burst/wave/field) 프리셋. 없거나 모르는 값이면 fallback_shape로 떨어진다.
+	var shapes: Dictionary = vfx_presets.get("shapes", {})
+	if shapes.has(shape_id):
+		return shapes[shape_id]
+	var fb := str(vfx_presets.get("fallback_shape", "bolt"))
+	return shapes.get(fb, {})
+
+
+func get_vfx_elements() -> Dictionary:
+	return vfx_presets.get("elements", {})
+
+
+func get_element_palette(el_id: String) -> Dictionary:
+	## 속성 팔레트(main/light/dark/particle). 프리셋에 없으면 elements.json color에서 파생한다.
+	var table: Dictionary = get_vfx_elements()
+	if table.has(el_id):
+		return table[el_id]
+	var info: Dictionary = get_element(el_id)
+	var main: Color = Color.from_string(str(info.get("color", "#7d8590")), Color("#7d8590"))
+	return {"main": main.to_html(false), "light": main.lerp(Color.WHITE, 0.55).to_html(false), "dark": main.lerp(Color.BLACK, 0.35).to_html(false), "particle": "dot"}
+
+
+func get_shape_motion(shape_id: String) -> String:
+	var table: Dictionary = motion_presets.get("shape_motion", {})
+	return str(table.get(shape_id, "cast"))
+
+
+func get_hit_feel(shape_id: String) -> Dictionary:
+	var table: Dictionary = motion_presets.get("hit_feel", {})
+	return table.get(shape_id, table.get("bolt", {}))
 
 
 func get_harness_drop_rate(kind: String, grade: String) -> float:
