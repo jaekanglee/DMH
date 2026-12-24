@@ -1,35 +1,35 @@
 {
   "meta": {
-    "source": "index.html :: const TOWNS",
+    "source": "index.html :: const TOWNS (144x96 대륙 확장 좌표)",
     "count": 3,
-    "mapWidth": 72,
-    "mapHeight": 48,
+    "mapWidth": 144,
+    "mapHeight": 96,
     "tileSize": 16,
-    "note": "좌표는 72x48 타일맵 기준 [x, y] 타일 좌표. discovered는 금빛마을(gold)만 true로 시작."
+    "note": "좌표는 144x96 타일맵 기준 [x, y] 타일 좌표. discovered는 금빛마을(gold)만 true로 시작. 금빛마을=남서 초원, 물결항구=남동 해안, 별빛고원=북쪽 고원."
   },
   "towns": {
     "gold": {
       "id": "gold",
       "name": "금빛마을",
       "core": [
-        14,
-        33
+        24,
+        68
       ],
       "heal": [
-        10,
-        30
+        20,
+        65
       ],
       "shop": [
-        18,
-        30
+        28,
+        65
       ],
       "app": [
-        14,
-        37
+        24,
+        72
       ],
       "spawn": [
-        14,
-        34
+        24,
+        69
       ],
       "waveLv": [
         2,
@@ -48,24 +48,24 @@
       "id": "harbor",
       "name": "물결항구",
       "core": [
-        57,
-        33
+        116,
+        66
       ],
       "heal": [
-        53,
-        30
+        112,
+        63
       ],
       "shop": [
-        61,
-        30
+        120,
+        63
       ],
       "app": [
-        57,
-        37
+        116,
+        70
       ],
       "spawn": [
-        57,
-        34
+        116,
+        67
       ],
       "waveLv": [
         4,
@@ -84,24 +84,24 @@
       "id": "highland",
       "name": "별빛고원",
       "core": [
-        36,
-        10
+        72,
+        20
       ],
       "heal": [
-        32,
-        8
+        68,
+        17
       ],
       "shop": [
-        40,
-        8
+        76,
+        17
       ],
       "app": [
-        36,
-        13
+        72,
+        24
       ],
       "spawn": [
-        36,
-        11
+        72,
+        21
       ],
       "waveLv": [
         5,
