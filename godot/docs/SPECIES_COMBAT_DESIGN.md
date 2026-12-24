@@ -1,9 +1,11 @@
 # 도트몬스터헌터 — 12종 고유 특성 · 전투 연출 설계서 (`SPECIES_COMBAT_DESIGN`)
 
-> 대상: `godot/` (Godot 4.3) · 기준 `main @ adbaa1e` (PR #7 레벨별 스킬 해금·만렙 50, PR #8 상세창 해금 표시 머지 후)
-> 근거 데이터: `godot/data/species.json`(12종) · `skills.json`(27개) · `elements.json`(9속성) · `towns.json`(3마을)
-> 근거 코드: `godot/scripts/battle/battle_rules.gd` · `battle/battle.gd` · `defense/defense.gd`
-> 협업 경계: **1단계(이 PR)** = 문서 뼈대 + 1층(12종 고유 특성 `trait` 초안·역할군 밸런스) / **2단계(후속 PR, `@leppijil7` 님 측)** = 2층·3층 섹션
+> 대상: `godot/` (Godot 4.3) · 기준 `main @ 8074a1c` (PR #9 1단계 문서, PR #10 AV 개별 턴제, PR #11 전투 무대·대상 지정, PR #12 포지션·진형 머지 후)
+> 근거 데이터: `godot/data/species.json`(12종) · `skills.json`(27개) · `elements.json`(9속성) · `towns.json`(3마을) · `fusion_ults.json`
+> 근거 코드: `godot/scripts/battle/battle_rules.gd` · `battle/battle.gd` · `battle/unit_view.gd` · `defense/defense.gd` · `defense/defense_field.gd`
+> 협업 경계: **1단계(PR #9)** = 문서 뼈대 + 1층(12종 고유 특성 `trait` 초안·역할군 밸런스) / **2단계(이 PR, 레삐질 님 측)** = §3 2층 VFX 프리셋 + §4 3층 트윈 모션 4패턴·타격감 (문서 전용, 코드·JSON 무변경)
+>
+> **기준 main 갱신 메모 (2단계 PR)** — PR #10~#12로 `main`이 `bbfba15` 이후 전진했다. 현재 코드 사실: ① 턴 순서는 `battle_rules.gd`의 AV 개별 턴제(`AV_BASE = 10000`, `av = 10000 / spd`)라 `spd`가 턴 순서에 쓰인다. ② 출전은 앞열 2 + 후열 3의 5슬롯 진형(`FORMATION_SLOTS`)이고 앞열 탱커 피해 ×0.88이다. ③ `species.json`의 `role` 값은 `tank` / `ranged` / `support` 3종이다. ④ 단일 스킬은 생존 적이 2마리 이상이면 대상을 직접 고른다. §2(1층) 본문은 상대 측 1층 데이터 PR에서 이 차이와 비차단 메모 1~4번을 함께 반영하기로 되어 있어 이번 2단계 PR에서는 건드리지 않는다.
 
 ---
 
@@ -17,9 +19,9 @@
 
 | 층 | 구별하는 것 | 데이터·구현 위치 | 이번 단계 | 담당 |
 | --- | --- | --- | --- | --- |
-| **1층 — 고유 특성** | 종마다 "어떻게 싸우는가": 역할군·발동 조건·수치 | `species.json` `role`·`trait` → `battle_rules.gd`·`battle.gd`·`defense.gd` | **초안 작성(이 PR)** | 이재강 님 측 (Core) |
-| **2층 — 스킬 이펙트** | "무엇이 보이는가": 속성 색 9종 × 모양 태그 5종 VFX 프리셋 | 2단계 PR에서 확정 | `TBD` — 2단계 PR | 레삐질(`@leppijil7`) 님 측 |
-| **3층 — 트윈 모션·타격감** | "어떻게 움직이는가": 1장 도트 트윈 4패턴 + 히트스톱·흔들림 | 2단계 PR에서 확정 | `TBD` — 2단계 PR | 레삐질(`@leppijil7`) 님 측 |
+| **1층 — 고유 특성** | 종마다 "어떻게 싸우는가": 역할군·발동 조건·수치 | `species.json` `role`·`trait` → `battle_rules.gd`·`battle.gd`·`defense.gd` | **초안 작성 (PR #9)** | 이재강 님 측 (Core) |
+| **2층 — 스킬 이펙트** | "무엇이 보이는가": 속성 색 9종 × 모양 태그 5종 VFX 프리셋 | `skills.json` `shape`·`elements.json` 색 9종·`vfx_presets.json`(신규 제안) → `battle.gd`·`defense.gd`·`defense_field.gd` | **확정 — §3 (2단계 PR)** | 레삐질 님 측 (설계) · 이재강 님 측 (Core 구현) |
+| **3층 — 트윈 모션·타격감** | "어떻게 움직이는가": 1장 도트 트윈 4패턴 + 히트스톱·흔들림 | `unit_view.gd` 트윈·`motion_presets.json`(신규 제안) → `battle.gd` 흔들림·히트스톱 | **확정 — §4 (2단계 PR)** | 레삐질 님 측 (설계) · 이재강 님 측 (Core 구현) |
 
 ### 1.3 설계 원칙
 
@@ -356,17 +358,352 @@ static func do_side_dmg(att: Dictionary, def: Dictionary, power: float, el: Stri
 
 ## 3. 2층 — 스킬 이펙트 (속성 색 9종 × 모양 태그 5종)
 
-> **TBD — 레삐질(`@leppijil7`) 님 측 2단계 PR에서 작성.**
->
-> 2단계 PR에서 채울 범위: `elements.json`의 속성 색 9종과 모양 태그 5종 조합의 VFX 프리셋 스펙. 이번 1단계 PR에서는 이 섹션의 내용을 채우지 않는다(충돌 방지).
+> **작성: 레삐질 님 측 (2단계 PR).** 이번 PR은 문서 전용으로 `skills.json`·`battle.gd`·`defense.gd`·`unit_view.gd`를 수정하지 않는다. 구현 PR의 소유 경계는 `MIGRATION_SPEC.md` §5.2(Core = `scripts/battle`·`scripts/defense`, 데이터 JSON = 별도 소형 PR)를 따르며 코드 훅은 상대 측과 별도 조율한다.
+
+### 3.1 원칙
+
+1. **1장 도트 + 코드 드로잉** — 새 스프라이트·아틀라스는 만들지 않는다. 기존 `m{n}.png` 1장 위에 `Line2D`·`Polygon2D`·`GPUParticles2D`와 기존 `_popup`(Label)만으로 만든다.
+2. **색은 속성 9종에서만** — `elements.json → elements.<id>.color`가 main 색이다. 밝은 톤 `light`(흰색 55% 혼합)와 어두운 톤 `dark`(검정 35% 혼합)는 main에서 계산한다(§3.2 표). 새 속성 색을 정의하지 않는다.
+3. **모양은 `shape` 태그 5종에서만** — 스킬의 `shape`(`bolt` / `strike` / `burst` / `wave` / `field`) 하나로 레이어 구성·수명·형태가 정해진다. 스크립트에 종 ID·스킬 ID 분기를 두지 않는다(1층 설계 원칙 2와 동일).
+4. **9 × 5 = 45조합 전부를 같은 규칙으로** — 프리셋은 `shape` 5개 × `element` 9개 조합으로 만들고, 속성은 색·입자 형태만 바꾼다. 실제 27개 스킬은 그중 27조합을 쓴다(§3.5).
+5. **양쪽 모드 지원** — 5v5 턴제와 실시간 디펜스는 같은 `shape`·`element` 프리셋을 쓰고, 수명만 모드별로 따로 둔다(§3.4 `defense_life`). 야생 적·습격 적 공격에는 2층 프리셋을 적용하지 않는다(1층의 "아군만 특성"과 같은 기준).
+6. **시각 전용·비동기** — 피해 계산·HP 차감은 지금처럼 호출 안에서 즉시 끝내고, 이펙트는 결과에 관여하지 않는다.
+7. **배속** — 모든 수명·트윈 시간은 `speed`(1x/2x)로 나눈다(`/ speed`). 최소 수명 0.05초.
+8. **궁극기는 별도** — 융합·단일 속성 궁극기(`battle.gd _fire_ult`)는 `fusion_ults.json`의 `col1`·`col2`를 그대로 쓰는 기존 연출을 유지하고 2층 프리셋 대상이 아니다.
+
+### 3.2 속성 팔레트 9종 (근거: `elements.json`)
+
+| 속성 id | 이름 | main | light | dark | 입자 형태 `particle` | 유리 상성 대상 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `neutral` | 무 | `#7d8590` | `#c4c8cd` | `#51565e` | `dot` | — |
+| `grass` | 풀 | `#3c9445` | `#a7cfab` | `#27602d` | `leaf` | 땅 |
+| `fire` | 불 | `#d94a2b` | `#eeaea0` | `#8d301c` | `ember` | 풀·얼음 |
+| `water` | 물 | `#2c74c7` | `#a0c0e6` | `#1d4b81` | `drop` | 불 |
+| `electric` | 번개 | `#c49300` | `#e4ce8c` | `#7f6000` | `spark` | 물 |
+| `ground` | 땅 | `#8f6338` | `#cdb9a5` | `#5d4024` | `shard` | 번개 |
+| `ice` | 얼음 | `#3ba3c4` | `#a7d6e4` | `#266a7f` | `crystal` | 용 |
+| `dark` | 어둠 | `#5a3478` | `#b5a4c2` | `#3b224e` | `wisp` | 무 |
+| `dragon` | 용 | `#a82868` | `#d89ebb` | `#6d1a44` | `star` | 어둠 |
+
+- `light = main.lerp(#ffffff, 0.55)`, `dark = main.lerp(#000000, 0.35)` (8비트 반올림). 예: 불 `#d94a2b` → `#eeaea0` / `#8d301c`.
+- 색 분담은 모든 모양에서 같다: 레이어 1 = main, 레이어 2 = light, 바깥선·잔상 = dark(alpha 0.6). 피해 팝업 글자색은 지금처럼 main(§4.5).
+
+### 3.3 모양 태그 5종 정의
+
+| 태그 | 한글 | 한 줄 정의 | 레이어 실루엣 | 턴제 대상 | 디펜스 처리 |
+| --- | --- | --- | --- | --- | --- |
+| `bolt` | 탄 | 단일 원거리 발사체 | 발사체 1개 + 명중 스파크·소형 링 | 단일 스킬 1체 | 최근접 1체, 기존 `line` 대체 |
+| `strike` | 타격 | 단일 접촉 타격 | 대상 위 45° 베기 호 + 충격별 | 단일 스킬 1체 | 최근접 1체, 기존 `line` 대체 |
+| `burst` | 폭발 | 광역 순간 폭발 | 대상마다 방사형 스파이크 + 코어 + 확산 링 | 생존 적 전원 | 최근접 대상 중심, 반경 `skills.json radius` |
+| `wave` | 파동 | 광역 확산 파동 | 무리 중심 이중 링 + 대상 잔상 링 | 생존 적 전원 | 최근접 대상 중심, 반경 `skills.json radius` |
+| `field` | 장판 | 광역 장악(회오리·장판·눈보라·숨결) | 반투명 영역 + 입자 + 펄스 링 | 생존 적 전원 | 최근접 대상 중심, 반경 `skills.json radius` |
+
+- 5종은 기존 `battle.gd` 연출 코드에서 이미 쓰던 두 축(단일/범위 × 투사체/접촉/링/폭발)을 그대로 확장한 것이다. 새 물리 엔진·셰이더는 필요 없다.
+
+### 3.4 모양별 프리셋 파라미터 (1x 기준, 무대 로컬 px)
+
+| 항목 | `bolt` | `strike` | `burst` | `wave` | `field` |
+| --- | --- | --- | --- | --- | --- |
+| 수명 `life`(턴제) | 0.20 | 0.14 | 0.30 | 0.36 | 0.55 |
+| 수명 `defense_life`(디펜스) | 0.18 | 0.12 | 0.26 | 0.32 | 0.45 |
+| 대상 `target` | `single` | `single` | `all` | `all` | `all` |
+| 레이어 1 | 발사체: 폭 2.6 · 길이 14 · 꼬리 16 | 베기 호: 길이 22 · 폭 3.0 · 각도 45° · 0.12s | 방사 스파이크: 8갈래 · 길이 16 · 0.14s | 이중 링: 바깥 main 폭 3.0 / 안쪽 light 폭 1.6 · r 0.50→1.00(최대 70) | 반투명 영역: 96×46 · alpha 0.16 · 0.55s |
+| 레이어 2 | 명중 스파크: 4갈래 · r 12 · 0.14s | 충격별: 6갈래 · r 14 · 0.10s | 코어 원: r 6→20 · 0.20s | 대상 잔상 링: r 62 · 0.42s (기존 `_ring_fx` 62 유지) | 입자 10개(속성 `particle`) · 0.50s |
+| 레이어 3 | 명중 링: r 10→22 · 0.18s | — | 확산 링: r 14→34 · 0.30s | — | 펄스 링: r 20→48 · 0.40s |
+| 모션(§4) | `cast` | `lunge` | `jump` | `cast` | `roar` |
+| 화면 흔들림 `shake` | 1.4 | 2.0 | 3.4 | 2.6 | 2.2 |
+| 히트스톱 `hitstop` | 0.03 | 0.04 | 0.05 | 0.05 | 0.04 |
+| 넉백 `knockback` | 3px | 3px | 2px | 2px | 2px |
+| 디펜스 `effects` 타입 | `line` 대체(`bolt`) | `line` 대체(`strike`) | `aoe`(반경 `radius`, 0.26s) | `aoe`(반경 `radius`, 0.32s) | `field`(신규 type, 96×46 + 반경 `radius`, 0.45s) |
+
+- **현재 코드 기준값과의 관계**: 지금 `battle.gd`는 단일 스킬에 `_proj_fx`(Line2D 폭 3.0 · 수명 `0.26/speed`)를, 범위 스킬에 `_ring_fx(…, 62.0, …, 0.42/speed)`를 속성 색 하나로 그린다. 위 프리셋은 그 두 함수를 5종 모양으로 나눈 것이다. 기존 값(62px 링·3px 선)을 `wave`·`bolt`에 그대로 이어받아 회귀 체감을 줄였다.
+- **무대 좌표**: 턴제는 640×360 뷰포트에서 유닛 원점 = 발밑 중앙(`unit_view.gd`), `UNIT_SCALE = 0.55`(96×96 → 52.8px), `STAGE_X_SCALE = 4.2`·`STAGE_Y_SCALE = 1.32`. 디펜스는 160×144 논리 좌표에 `FIELD_SCALE = 1.9`. 표의 px는 유닛 로컬(부모 스케일 전) 기준이다.
+- **타격 시점**: `bolt`는 발사체가 대상에 닿는 순간(수명 0.20초 중 약 0.14초), 나머지는 레이어 1이 피크에 닿는 순간(0.04~0.06초)에 피해 팝업·플래시를 낸다. 피해 수치는 계산 즉시 확정되므로 표시 순서만 연출용이다.
+
+### 3.5 27개 스킬 `shape` 매핑 (근거: `skills.json`)
+
+`skills.json`의 각 스킬 객체에 `shape` 키(문자열, `bolt|strike|burst|wave|field`)를 추가한다. **이번 PR에서는 문서만 쓰고 `skills.json`은 수정하지 않는다.**
+
+| 속성 | `bolt` (탄) | `strike` (타격) | `burst` (폭발) | `wave` (파동) | `field` (장판) | 합 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 무 `neutral` | — | 몸통박치기 `tackle` · 질풍송곳니 `quickFang` | — | — | — | 2 |
+| 풀 `grass` | 잎사귀표창 `leafDart` | 덩굴채찍 `vineSnap` | — | — | 잎사귀회오리 `leafStorm` · 가시덤불진 `thornField` | 4 |
+| 불 `fire` | 불씨탄 `emberShot` · 화염창 `flameSpear` | — | 용암분출 `lavaBurst` | 화염고리 `fireRing` | — | 4 |
+| 물 `water` | 물방울화살 `waterArrow` · 수압관통 `aquaPierce` | — | — | 물보라파동 `splashWave` · 해일충격 `tidalCrash` | — | 4 |
+| 번개 `electric` | 전격침 `sparkShot` | 번개엄니 `voltFang` | 천둥폭발 `thunderNova` | 방전파동 `shockWave` | — | 4 |
+| 땅 `ground` | 돌멩이탄 `pebbleShot` | — | 지진파 `quake` | — | — | 2 |
+| 얼음 `ice` | 얼음송곳 `iceShard` | — | — | — | 서리폭풍 `blizzard` | 2 |
+| 어둠 `dark` | — | 깨물기 `bite` · 어둠발톱 `shadowClaw` | 암흑파동 `darkPulse` | — | — | 3 |
+| 용 `dragon` | — | 용의일격 `dragonClaw` | — | — | 용의숨결 `starBreath` | 2 |
+| **합** | **8** | **7** | **4** | **4** | **4** | **27** |
+
+- 단일 15개 = `bolt` 8 + `strike` 7, 범위 12개 = `burst` 4 + `wave` 4 + `field` 4. `skills.json`의 `kind`(single/aoe)와 `shape`의 `target`이 100% 일치한다.
+- 매핑 근거: 이름·위력이 아니라 **스킬이 일어나는 방식**이다. 원거리 단일(화살·탄·송곳)은 `bolt`, 접촉 단일(박치기·물기·발톱·엄니·채찍)은 `strike`, 순간 폭발(폭발·지진·파동)은 `burst`, 고리·파도처럼 퍼지는 광역은 `wave`, 회오리·장판·눈보라·숨결처럼 범위를 채우는 광역은 `field`.
+
+### 3.6 데이터 스키마 제안 (`godot/data/vfx_presets.json`, 신규 — 별도 소형 데이터 PR)
+
+```json
+{
+  "meta": {
+    "version": 1,
+    "source": "SPECIES_COMBAT_DESIGN §3",
+    "note": "모양 5종 × 속성 9종. main 색은 elements.json color에서 파생하고, skills.json의 shape 태그로 조합을 고른다."
+  },
+  "fallback_shape": "bolt",
+  "tint_recipe": {
+    "light": {"lerp_to": "#ffffff", "amount": 0.55},
+    "dark": {"lerp_to": "#000000", "amount": 0.35}
+  },
+  "shapes": {
+    "bolt": {
+      "label": "탄",
+      "desc": "단일 원거리 발사체 + 명중 스파크",
+      "target": "single",
+      "life": 0.20,
+      "defense_life": 0.18,
+      "layers": [
+        {"type": "projectile", "width": 2.6, "length": 14.0, "tail": 16.0},
+        {"type": "impact_spark", "spokes": 4, "radius": 12.0, "life": 0.14},
+        {"type": "impact_ring", "from": 10.0, "to": 22.0, "life": 0.18}
+      ]
+    },
+    "strike": {
+      "label": "타격",
+      "desc": "단일 접촉 타격",
+      "target": "single",
+      "life": 0.14,
+      "defense_life": 0.12,
+      "layers": [
+        {"type": "arc_slash", "length": 22.0, "width": 3.0, "angle": 45.0, "life": 0.12},
+        {"type": "impact_star", "spokes": 6, "radius": 14.0, "life": 0.10}
+      ]
+    },
+    "burst": {
+      "label": "폭발",
+      "desc": "광역 순간 폭발",
+      "target": "all",
+      "life": 0.30,
+      "defense_life": 0.26,
+      "layers": [
+        {"type": "burst_spikes", "spokes": 8, "length": 16.0, "life": 0.14},
+        {"type": "burst_core", "from": 6.0, "to": 20.0, "life": 0.20},
+        {"type": "spread_ring", "from": 14.0, "to": 34.0, "life": 0.30}
+      ]
+    },
+    "wave": {
+      "label": "파동",
+      "desc": "광역 확산 파동",
+      "target": "all",
+      "life": 0.36,
+      "defense_life": 0.32,
+      "layers": [
+        {"type": "outer_ring", "width": 3.0, "from": 0.50, "to": 1.00, "max_radius": 70.0, "life": 0.36},
+        {"type": "inner_ring", "width": 1.6, "from": 0.40, "to": 0.85, "max_radius": 52.0, "life": 0.30},
+        {"type": "target_ring", "radius": 62.0, "life": 0.42}
+      ]
+    },
+    "field": {
+      "label": "장판",
+      "desc": "광역 장악(회오리·장판·눈보라·숨결)",
+      "target": "all",
+      "life": 0.55,
+      "defense_life": 0.45,
+      "layers": [
+        {"type": "zone", "width": 96.0, "height": 46.0, "alpha": 0.16, "life": 0.55},
+        {"type": "particles", "count": 10, "life": 0.50},
+        {"type": "pulse_ring", "from": 20.0, "to": 48.0, "life": 0.40}
+      ]
+    }
+  },
+  "elements": {
+    "neutral": {"main": "#7d8590", "light": "#c4c8cd", "dark": "#51565e", "particle": "dot"},
+    "grass": {"main": "#3c9445", "light": "#a7cfab", "dark": "#27602d", "particle": "leaf"},
+    "fire": {"main": "#d94a2b", "light": "#eeaea0", "dark": "#8d301c", "particle": "ember"},
+    "water": {"main": "#2c74c7", "light": "#a0c0e6", "dark": "#1d4b81", "particle": "drop"},
+    "electric": {"main": "#c49300", "light": "#e4ce8c", "dark": "#7f6000", "particle": "spark"},
+    "ground": {"main": "#8f6338", "light": "#cdb9a5", "dark": "#5d4024", "particle": "shard"},
+    "ice": {"main": "#3ba3c4", "light": "#a7d6e4", "dark": "#266a7f", "particle": "crystal"},
+    "dark": {"main": "#5a3478", "light": "#b5a4c2", "dark": "#3b224e", "particle": "wisp"},
+    "dragon": {"main": "#a82868", "light": "#d89ebb", "dark": "#6d1a44", "particle": "star"}
+  }
+}
+```
+
+`skills.json`에 추가할 키 예시(기존 키는 그대로):
+
+```json
+"tackle": {
+  "name": "몸통박치기",
+  "el": "neutral",
+  "kind": "single",
+  "shape": "strike",
+  "power": 26,
+  "pp": 25,
+  "cd": 1.0,
+  "turnCooldown": 0
+}
+```
+
+- `vfx_presets.json`은 `shapes` 5개 · `elements` 9개 고정. `elements` 키는 `elements.json → elements`와 1:1이어야 하며 `main` 값도 같아야 한다(검증 항목).
+- 모양별 `shake`·`hitstop`·`knockback`·`motion`은 §4 `motion_presets.json`에 둔다(2층 파일은 그림·수명만).
+
+### 3.7 코드 훅 제안 (구현 PR용, 이번 PR 무변경)
+
+- **공통 진입점(제안)**: `godot/scripts/battle/vfx_player.gd` — `static func play_skill(fx_parent, skill: Dictionary, from_pos: Vector2, targets: Array, mode: String, speed: float) -> void`. `mode`는 `"turn"` | `"defense"`. 색·모양은 `GameData.get_skill()`·`elements.json`·`vfx_presets.json`에서만 읽는다.
+- **`battle.gd` `_apply_ally_skill()`**: 단일 `_proj_fx(...)`와 범위 `_ring_fx(…, 62.0, …)` 호출을 위 진입점으로 교체. 피해 팝업 `_popup`(`!` = 유리), `_shake`, `flash`는 유지하고 §4 값으로 정리한다. 적 공격(`_process`)의 `_proj_fx` `#ff7b7b`는 그대로 둔다.
+- **`defense.gd` `_defender_cast()` + `defense_field.gd`**: `effects` 배열 `type`을 `line` / `aoe`에서 `bolt` / `strike` / `burst` / `wave` / `field`로 확장하되 `line` / `aoe`는 하위 호환으로 남긴다. `field` 타입은 영역 사각형 + 펄스 링을 그린다.
+- **`GameData`**: `vfx_presets` 접근자 추가(선택). 오토로드·데이터 변경은 `MIGRATION_SPEC §5.3`에 따라 별도 소형 PR로 먼저 머지한다.
+- 구현은 Core 소유 폴더(`scripts/battle`, `scripts/defense`)와 `data/`이므로 상대 측과 별도 조율 후 진행한다.
+
+### 3.8 검증 기준 (구현 PR)
+
+- `skills.json` 27/27 스킬에 `shape` 존재, 허용 값 5종 밖 0건, `kind`·`target` 불일치 0건.
+- `vfx_presets.json` 파싱 성공, `shapes` 5개 · `elements` 9개 키가 `elements.json`과 1:1, `main` 색 일치.
+- 알 수 없는 `shape`·누락은 `fallback_shape`(`bolt`)로 처리(크래시 0).
+- 같은 `shape` 다른 속성 9색이 서로 다른 main 색을 쓰고, 같은 속성 다른 `shape`가 같은 main 색을 쓰는지 확인.
+- `speed = 2`에서 수명·트윈 시간이 1/2인지 확인.
 
 ---
 
 ## 4. 3층 — 1장 도트 트윈 모션 4패턴 (`lunge`/`cast`/`jump`/`roar`) & 타격감
 
-> **TBD — 레삐질(`@leppijil7`) 님 측 2단계 PR에서 작성.**
->
-> 2단계 PR에서 채울 범위: 1장 도트 트윈 모션 4패턴 `lunge` / `cast` / `jump` / `roar`와 히트스톱·흔들림 파라미터 스펙. 이번 1단계 PR에서는 이 섹션의 내용을 채우지 않는다(충돌 방지).
+> **작성: 레삐질 님 측 (2단계 PR).** 이번 PR은 문서 전용으로 `unit_view.gd`·`battle.gd`·`defense.gd`를 수정하지 않는다. 코드 훅은 상대 측과 별도 조율한다.
+
+### 4.1 원칙
+
+1. **1장 도트 그대로** — 새 프레임·셀은 없다. `unit_view.gd`의 `Visual`(Node2D) 아래 `Body`(Sprite2D, 96×96)와 `HarnessRig`를 통째로 움직인다.
+2. **동작은 4패턴뿐** — `lunge` · `cast` · `jump` · `roar`. 종류별 새 모션이나 프레임 애니메이션을 만들지 않는다. 모양 `shape`(§3)와 행동 종류로 패턴을 고른다(§4.3).
+3. **기존 API와 호환** — `unit_view.gd`의 `flash(duration = 0.2)`, `lunge(offset, duration = 0.12)`, `hop(height = -4.0, duration = 0.1)`은 그대로 유지하고, 그 위에 4패턴 진입점을 하나 더한다.
+4. **뿌리는 안 움직인다** — `Visual.scale`은 `_apply_visual_scale()`가 현재 턴 강조(×1.08) · 비활성(×0.95) · `facing` 반전을 관리한다. 따라서 이동·스케일 트윈은 `Visual`이 아니라 그 아래 새 `Motion`(Node2D) 노드에 건다. 유닛 루트의 `position` · `z_index` · 발밑 링 · HP바 · 턴 화살표는 루트/`Visual` 위에 있어 흔들리지 않는다.
+5. **방향** — 아군은 화면 왼쪽(`facing = -1`), 적은 오른쪽(`facing = +1`)에 서고 전진 방향은 화면 기준 **아군 +x, 적 -x**다(현재 `battle.gd`의 `lunge(Vector2(20, 0))` / `lunge(Vector2(-20, 0))`과 동일). `Motion.position`은 부모 좌표라 `facing`과 무관하게 같은 방향으로 준다.
+6. **배속** — 모든 트윈 시간은 `speed`(1x/2x)로 나눈다. 단계 최소 0.03초.
+7. **중복 호출** — 진행 중인 이동 트윈은 죽이고 새로 시작한다(`_move_tween` 1개 관리, 현재 `lunge`/`hop`과 동일).
+
+### 4.2 4패턴 스펙 (1x 기준, 전투 `UNIT_SCALE = 0.55` 기준)
+
+| 패턴 | 실루엣 | 트윈 단계 (초) | 총 시간 | 거리·배율 | 주 용도 |
+| --- | --- | --- | --- | --- | --- |
+| `lunge` | 웅크렸다 돌진 후 복귀 | ① 뒤로 3px (0.02) → ② 앞으로 D (0.07, QUAD OUT) → ③ 복귀 (0.05~0.11, QUAD OUT) | 0.14 (D = 22) / 0.12 (적 20) / 0.20 (궁극 28) | D = `strike` 22px · 적 단일 공격 20px · 궁극기 28px (기존 값 유지) | `strike` 단일, 적 단일 공격, 궁극기 참여 |
+| `cast` | 제자리에서 밀어내며 발사 | ① 뒤로 2px + 위로 2px (0.05) → ② 앞으로 4px 반동 (0.06) → ③ 복귀 (0.05) | 0.16 | 이동 합 6px 이내, 배율 없음 | `bolt` 단일, `wave` 광역, 디펜스 단일 |
+| `jump` | 제자리 도약 후 착지 | ① 상승 −H (0.07, QUAD OUT) → ② 하강 0 (0.07, QUAD IN) → ③ 착지 스쿼시 `scale(1.06, 0.92)` (0.04) → 복귀 | 0.18 | H = 8px(전투) / 4px(디펜스, 현행 `hop(-4.0, 0.1)`의 높이 값만 이어받음) | `burst` 광역, 디펜스 광역 |
+| `roar` | 젖혔다가 앞으로 밀며 울부짖음 | ① 뒤로 3px (0.06) → ② 앞으로 5px + `scale 1.08` (0.08, QUAD OUT) → ③ ±1.5px 진동 2회 (0.08×2) → 복귀 | 0.30 | scale ×1.08 (현재 턴 강조 1.08과 같은 배율) | `field` 광역, 지휘 스킬, (선택) 궁극기 시전자 |
+
+- **기존 `lunge(offset, duration)`와의 차이**: 현행 `lunge`는 `duration` 0.12초를 가나갔다 오는 왕복 2회(총 0.24초)에 같은 `QUAD OUT` 이징을 쓴다. 위 표의 `lunge`는 ①웅크림 ②돌진 ③복귀의 3단계로 총 0.14초다. 구현 시 새 `play_motion("lunge", …)`이 이 3단계를 쓰고, 기존 시그니처 `lunge(offset, duration)`은 호환용으로 남겨 현행 동작(왕복 2×duration)을 유지한다.
+- `jump`의 스쿼시는 `Motion.scale`(기준 1,1)에만 건다. `Visual.scale`의 턴 강조 1.08 · `facing` 반전과 곱해져도 깨지지 않는다.
+
+### 4.3 패턴 선택 규칙 (데이터 주도)
+
+| 상황 | 패턴 | 근거 |
+| --- | --- | --- |
+| 아군 스킬 `strike` | `lunge` (D = 22px) | §3.4 · §4.4 `shape_motion` |
+| 아군 스킬 `bolt` | `cast` | 동일 |
+| 아군 스킬 `burst` | `jump` (H = 8px) | 동일 |
+| 아군 스킬 `wave` | `cast` | 동일 |
+| 아군 스킬 `field` | `roar` | 동일 |
+| 아군 융합 궁극기 참여 전원 | `lunge` (D = 28px, 0.20s) — 현행 유지 | `battle.gd _fire_ult()` |
+| 적 단일 공격 | `lunge` (dir -x, D = 20px, 0.12s) — 기존 거리·방향 유지 | `battle.gd _process()` |
+| 디펜스 수비 단일 시전 | `cast` | `defense.gd _defender_cast()` |
+| 디펜스 수비 광역 시전 | `jump` (H = 4px) — 현행 `hop(-4.0, 0.1)`의 높이 값만 이어받음 | 동일 |
+| 디펜스 지휘 스킬 | `roar` (코어의 기존 원형 확장 유지) | `defense.gd _use_command_skill()` |
+
+- 아군 스킬은 `shape → pattern` 표 한 개로 결정(스킬 ID·종 ID 분기 없음). 적 공격·궁극기·디펜스는 행동 종류 기본값(`action_motion`).
+
+### 4.4 데이터 스키마 제안 (`godot/data/motion_presets.json`, 신규 — 별도 소형 데이터 PR)
+
+```json
+{
+  "meta": {
+    "version": 1,
+    "source": "SPECIES_COMBAT_DESIGN §4",
+    "note": "1장 도트 트윈 모션 4패턴과 타격감 파라미터. 시간 단위는 초(1x 기준), 거리 단위는 무대 로컬 px."
+  },
+  "motions": {
+    "lunge": {"anticipation": 3.0, "anticipation_time": 0.02, "forward_time": 0.07, "return_time": 0.05},
+    "cast": {"back": 2.0, "lift": 2.0, "back_time": 0.05, "recoil": 4.0, "recoil_time": 0.06, "return_time": 0.05},
+    "jump": {"height": 8.0, "rise_time": 0.07, "fall_time": 0.07, "squash_x": 1.06, "squash_y": 0.92, "squash_time": 0.04},
+    "roar": {"back": 3.0, "back_time": 0.06, "forward": 5.0, "scale": 1.08, "forward_time": 0.08, "vibrate": 1.5, "vibrate_count": 2, "vibrate_time": 0.08}
+  },
+  "shape_motion": {
+    "bolt": "cast",
+    "strike": "lunge",
+    "burst": "jump",
+    "wave": "cast",
+    "field": "roar"
+  },
+  "action_motion": {
+    "ally_skill": "shape_motion",
+    "enemy_attack": {"pattern": "lunge", "distance": 20.0, "total_time": 0.12, "dir": -1.0},
+    "ult_participant": {"pattern": "lunge", "distance": 28.0, "total_time": 0.20},
+    "defense_single": "cast",
+    "defense_aoe": {"pattern": "jump", "height": 4.0, "total_time": 0.18},
+    "defense_command": "roar"
+  },
+  "hit_feel": {
+    "bolt": {"shake": 1.4, "hitstop": 0.03, "flash": 0.16, "knockback": 3.0},
+    "strike": {"shake": 2.0, "hitstop": 0.04, "flash": 0.16, "knockback": 3.0},
+    "burst": {"shake": 3.4, "hitstop": 0.05, "flash": 0.18, "knockback": 2.0},
+    "wave": {"shake": 2.6, "hitstop": 0.05, "flash": 0.18, "knockback": 2.0},
+    "field": {"shake": 2.2, "hitstop": 0.04, "flash": 0.18, "knockback": 2.0}
+  },
+  "modifiers": {
+    "super_effective_shake": 1.4,
+    "super_effective_hitstop": 0.02,
+    "ult_shake": 6.5,
+    "ult_hitstop": 0.12,
+    "enemy_attack_shake": 1.6,
+    "defense_hit_shake": 1.2,
+    "command_shake": 2.5,
+    "max_hitstop": 0.12,
+    "hitstop_turn_only": true
+  }
+}
+```
+
+- `action_motion.*.total_time`은 `motions.lunge`의 기본 총 시간(0.14초)을 덮어쓴다. `dir = -1.0`은 적이 왼쪽(−x)으로 전진한다는 뜻이다.
+- `hit_feel` 키는 §3 `vfx_presets.json`의 `shapes` 키와 1:1이다. `hitstop`은 `hitstop_turn_only: true`라 턴제에만 적용한다.
+
+### 4.5 타격감 (히트스톱·흔들림·플래시·팝업·넉백)
+
+| 연출 요소 | 규격 | 현재 코드 기준값 (변경점) |
+| --- | --- | --- |
+| **화면 흔들림** `shake` | `hit_feel.<shape>.shake` 값을 `_shake = maxf(_shake, 값)`으로 올린다. 감쇠 `16/s`, 무대 오프셋 `(randf() - 0.5) × _shake × 3.0` (현행 유지). 유리 상성(`mult > 1.1`)이면 ×1.4 | 현행 최대: 단일 1.5 · 유리 2.6 · 범위 3.2 · 적 공격 1.6 · 궁극 6.5 → 모양별 값(1.4~3.4) + 궁극 6.5 · 적 1.6 · 디펜스 피격 1.2 · 지휘 2.5 |
+| **히트스톱** `hitstop` | `hit_feel.<shape>.hitstop`(0.03~0.05) · 유리 +0.02 · 궁극 0.12 · 최대 0.12. 1회 피해 처리당 1회(광역은 대상 수와 무관하게 1회). **턴제 전용** — 디펜스 실시간 루프에는 적용하지 않는다 | 현행 없음(신규). `battle.gd`에 `_hitstop_t` 추가, 피해 적용 후 `_finish_unit_turn` 호출을 `_hitstop_t / speed`만큼 지연. `0`이면 현행과 같은 즉시 흐름(회귀 0). AV 계산·쿨타임 감소는 지연 전에 그대로 수행 |
+| **피격 플래시** | `flash(duration, tint)`의 `duration`을 `hit_feel.flash`(0.16~0.18), 유리 0.20, 궁극 0.42로. `tint`는 기본 흰색(현행 `Color(2.4, 2.4, 2.4)`), 2층을 붙이면 속성 `light`의 2배 색 | 현행: 흰색 2.4배 고정, 0.2~0.22/speed · 궁극 0.42 |
+| **피해 팝업** | 현행 `_popup` 유지 — 속성 main 글자색, `!` = 유리(`mult > 1.1`), 궁극 `!!`, 위로 24px 상승, life 0.65~1.15초, 글자 13/17. 변경 없음 | 현행 그대로 |
+| **넉백** | 피격 대상 `Motion.position`을 공격자 반대 방향으로 `knockback`px(0.06초 이동 → 0.10초 복귀). 아군 피격 −x, 적 피격 +x. 궁극기 5px | 현행 없음(신규, 시각 전용) |
+| **사망** | (제안) HP 0이면 0.16초 `modulate.a` 1→0 + `Motion.scale` 0.85 후 `visible = false`. HP 0 판정·승패 확정은 현행처럼 즉시 | 현행 즉시 `visible = false` |
+| **피격음** | 범위 밖 (사운드는 `MIGRATION_SPEC.md` §8 후속 마일스톤) | — |
+
+- **히트스톱 구현 주의**: 현재 `_apply_ally_skill()`과 적 공격 처리는 피해 적용 → 연출 → `_finish_unit_turn()` 호출까지 한 번에 끝난다. 히트스톱은 이 호출을 지연시켜야 하므로(예: `phase`를 잠시 막는 `hitstop` 상태 1개, 또는 `await get_tree().create_timer(…).timeout`), 입력 차단·`speed = 2` 배속 처리까지 함께 정의해야 한다. 지연 값을 0으로 두면 지금과 완전히 같은 동기 흐름이어야 한다(1층 "곱연산 항등" 원칙과 동일).
+- **2x 배속**: 플래시·히트스톱·넉백 시간은 `/ speed`로 나눈다. 흔들림 감쇠(`_shake - delta * 16.0`)는 현재 `speed`를 안 곱하므로(`battle.gd _process`), 배속에서도 같은 체감을 원하면 `delta * 16.0 * speed`로 맞춘다. 현재 궁극기 `lunge(Vector2(28, 0), 0.2)`와 `flash(0.42)`는 `/ speed`를 안 거치므로 구현 시 함께 맞춘다.
+- **턴 강조와의 공존**: `set_turn_indicator` / `set_dimmed` / `facing`은 `Visual.scale`만 바꾼다. `Motion` 노드가 그 아래에 있으므로 4패턴·넉백·스쿼시가 턴 강조(×1.08)·비활성(×0.95)·반전과 독립한다.
+
+### 4.6 코드 훅 제안 (`unit_view.gd`, 구현 PR용 — 이번 PR 무변경)
+
+```gdscript
+# unit_view.gd — 2단계 제안 (구현 PR에서 상대 측과 별도 조율)
+var _motion: Node2D = null  # Visual 아래, Body·HarnessRig의 부모
+
+# pattern: "lunge" | "cast" | "jump" | "roar". 모르면 무동작(경고 1회)
+func play_motion(pattern: String, dir_x: float = 1.0, speed_mult: float = 1.0) -> void
+
+func flash(duration: float = 0.2, tint: Color = Color.WHITE) -> void  # 기존 시그니처 호환
+func lunge(offset: Vector2, duration: float = 0.12) -> void           # 기존 유지
+func hop(height: float = -4.0, duration: float = 0.1) -> void         # 기존 유지(= jump H)
+```
+
+- **노드 구조 변경**: `Visual(Node2D) → Body(Sprite2D) · HarnessRig · …` 에 `Motion(Node2D)` 한 겹을 넣는다. 기존 `_visual.position` 트윈(`lunge`/`hop`)은 `Motion`으로 옮기되 밖에서 보이는 동작은 같다.
+- **`play_motion`**: `_move_tween` 1개로 관리하고 종료 시 `Motion.position = Vector2.ZERO`, `Motion.scale = Vector2.ONE` 복원. `speed_mult`는 `speed`(1x/2x).
+- **`_apply_visual_scale()`**는 `Visual.scale`만 만지므로 `Motion`과 충돌하지 않는다.
+- **호출 측**: `battle.gd`(아군 스킬 → `shape_motion`, 적 공격·궁극기 → `action_motion`)와 `defense.gd`(`_defender_cast`, `_use_command_skill`)가 §4.3 표대로 호출. 흔들림·히트스톱·넉백은 `battle.gd`의 `_shake`·`_hitstop_t`와 `unit_view.play_motion("lunge", …)`/`Motion.position`으로 처리한다.
+
+### 4.7 검증 기준 (구현 PR)
+
+- 헤드리스: 4패턴 각각 실행 후 `Motion.position == Vector2.ZERO`, `Motion.scale == Vector2.ONE` 복원, 진행 중 트윈 1개만 활성.
+- `speed_mult = 2`에서 각 단계 시간이 1/2.
+- 기존 호출 `flash()`, `lunge(Vector2(20, 0))`, `hop(-4.0, 0.1)`의 동작·결과가 현행과 동일(회귀 0).
+- `set_turn_indicator("ally")` · `set_dimmed(true)` · `facing = -1` 상태에서 `play_motion` 후에도 `Visual.scale` 보존.
+- `hitstop = 0`일 때 턴 전환 순서·AV 결과·쿨타임이 현행과 0 차이.
 
 ---
 
@@ -374,25 +711,32 @@ static func do_side_dmg(att: Dictionary, def: Dictionary, power: float, el: Stri
 
 | 단계 | 범위(파일) | 내용 | 완료 기준 | 담당 |
 | --- | --- | --- | --- | --- |
-| **0. 이 PR** | `godot/docs/SPECIES_COMBAT_DESIGN.md` | 문서 뼈대 + 1층 초안 | 문서 머지, `species.json` 무변경 | 이재강 님 측 |
+| **0. 1단계 문서 (PR #9)** | `godot/docs/SPECIES_COMBAT_DESIGN.md` | 문서 뼈대 + 1층 초안 | 문서 머지, `species.json` 무변경 | 이재강 님 측 |
+| **0-2. 2단계 문서 (이 PR)** | `godot/docs/SPECIES_COMBAT_DESIGN.md` | §3 2층 VFX 프리셋 + §4 3층 트윈 4패턴·타격감 | 문서 머지, 코드·JSON 무변경 | 레삐질 님 측 |
 | **1. 데이터** | `godot/data/species.json` · (검증 테스트) | 12종에 `role`·`trait` 추가. `GameData` 로드 검증 규칙(필수 키·허용 enum·`value` 범위) | 12종 필수 키 100%, 허용 enum 외 값 0, JSON 파싱 오류 0 | 이재강 님 측 (별도 소형 PR — MIGRATION_SPEC §5.3) |
 | **2. 코어(턴제)** | `godot/scripts/battle/battle_rules.gd` · `battle.gd` | `trait_of()`·`trait_desc()`, `do_side_dmg(..., mods)` 선택 인자, `battle.gd` 유닛 래퍼 플래그(`first_done`·`weakened`)와 조건 평가 | `mods={}`일 때 기존 피해 결과와 100% 동일(회귀 0). 12종 특성 단위 테스트 통과 | 이재강 님 측 (Core) |
 | **3. 코어(디펜스)** | `godot/scripts/defense/defense.gd` | 치환 규칙(§2.7) 적용: `core_damage_mult`(최댓값), `first_cast_double`, `aoe_chance_flat`, `enemy_slow`, `defense_first_cast` | 헤드리스 시뮬레이션: 12종 각각 특성 발동·미발동 차이 확인 | 이재강 님 측 (Core) |
-| **4. 연출(2층)** | (2단계 PR에서 확정) | 속성 색 9 × 모양 태그 5 VFX 프리셋 | 2층 스펙 확정·프리셋 1개 이상 시연 | 레삐질 님 측 |
-| **5. 모션·타격감(3층)** | `godot/scripts/battle/unit_view.gd` 등 (2단계 PR에서 확정) | 트윈 4패턴 + 히트스톱·흔들림 | 4패턴 동작 확인 | 레삐질 님 측 |
+| **4. 연출(2층)** | `godot/data/skills.json`(`shape`) · `godot/data/vfx_presets.json`(신규 제안) · `godot/scripts/battle/battle.gd` · `scripts/defense/defense.gd` · `defense/defense_field.gd` (Core) | §3 속성 색 9 × 모양 태그 5 VFX 프리셋 | 27개 스킬 `shape` 27/27 매핑, 5종 모양 각 1회 시연 | 설계·프리셋: 레삐질 님 측 / Core 구현: 이재강 님 측 (훅 별도 조율) |
+| **5. 모션·타격감(3층)** | `godot/scripts/battle/unit_view.gd` · `godot/data/motion_presets.json`(신규 제안) · `battle.gd` 흔들림·히트스톱 (Core) | §4 트윈 4패턴 + 히트스톱·흔들림 | 4패턴 동작 확인, 기존 `flash`/`lunge`/`hop` 회귀 0 | 설계: 레삐질 님 측 / Core 구현: 이재강 님 측 (훅 별도 조율) |
 | **6. UI 표시** | `godot/scripts/ui/` · `scenes/ui/` | `MonsterDetailPanel`에 특성 1줄(`trait_desc`) 표시, 전투 중 발동 팝업·아이콘 | 상세창 12종 특성 표시, 발동 시 1줄 안내 | 레삐질 님 측(Gear/UI)과 협의 |
 | **7. 밸런스 검증** | 헤드리스 테스트(임시) | 종별 1v1·5v5·디펜스 시뮬레이션으로 승률·딜 비중 확인 → 수치는 `species.json`만 수정 | 밸런스 조정이 데이터 수정만으로 끝남 | 이재강 님 측 |
 
-> **의존 관계** — 1(데이터) → 2·3(코어)이 먼저다. 4·5(연출·모션)는 특성·스킬 ID와 무관하게 병렬로 진행할 수 있고, 6(UI 표시)은 1의 `trait` 키가 머지된 뒤에 붙는다.
+> **의존 관계** — 1(데이터) → 2·3(코어)이 먼저다. 4·5(연출·모션)는 특성·스킬 ID와 무관하게 병렬로 진행할 수 있고, 6(UI 표시)은 1의 `trait` 키가 머지된 뒤에 붙는다. 4·5의 스펙은 2단계 문서(이 PR)에서 확정됐고, 코드 반영(`skills.json` `shape`·`vfx_presets.json`·`motion_presets.json`·`vfx_player.gd`·`unit_view.gd`)은 `MIGRATION_SPEC.md` §5.2·§5.3상 데이터 소형 PR과 Core 소유 폴더라 상대 측과 별도 조율 후 별도 PR로 진행한다.
 
 ---
 
-## 6. 이번 PR에서 확인한 코드·데이터 사실 (근거)
+## 6. 확인한 코드·데이터 사실 (근거)
 
 - `species.json`: 12종(ID 1~12). 속성 분포 불 2(1·8) · 물 1(2) · 풀 2(3·5) · 무 1(4) · 땅 1(6) · 번개 2(7·11) · 얼음 1(10) · 어둠 1(9) · 용 1(12).
 - `elements.json`: 9속성, 유리 1.5배 / 불리 0.75배 / 중립 1.0배. 약점 관계(역방향): 불←물, 물←번개, 풀←불, 번개←땅, 땅←풀, 얼음←불, 어둠←용, 용←얼음, 무←어둠.
 - `skills.json`: 27개(단일 15 · 범위 12). `turnCooldown` 0~3, 최대 `turnCooldown 3`은 `starBreath`(용의숨결) 1개뿐.
 - `battle_rules.gd`: `MAX_LEVEL = 50`, `SKILL_UNLOCK_TABLE` = Lv.1/3/5/8/10/14/18/22, `NORMAL_SKILL_MULT = 0.42`, `ULT_EXTRA_MULT = 1.35`, `STAB_MULT = 1.18`. STAB는 `do_side_dmg()`에만 있고 `defense.gd`의 `_defender_cast()`에는 없다.
-- `battle.gd`: 적 공격 위력 `ENEMY_ATTACK_POWER = 18.0`. 전투 시작 시 모든 아군 스킬 쿨타임 0. 쿨타임 감소는 적군 턴 종료 시 모든 아군 스킬에 대해 1씩 1회. `spd` 미사용.
+- `battle.gd`: 적 공격 위력 `ENEMY_ATTACK_POWER = 18.0`. 전투 시작 시 모든 아군 스킬 쿨타임 0. 쿨타임 감소는 그 유닛의 아군 턴 시작 시 1씩 1회(PR #10 AV 개별 턴제). `spd`는 `AV_BASE = 10000` · `initial_av = 10000 / spd`로 턴 순서에 쓰인다.
 - `defense.gd`: `CORE_HP = 120`, `DEFENDER_CD_SCALE = 0.72`, `AOE_CHANCE = 0.42`, 코어 피해 `8 + lv×2`, 적 `maxHp = round(55 + lv×16)`, 지휘 스킬 `-24`(반경 78), 수비 최대 6.
 - `towns.json`: 마을별 습격 레벨 `gold [2,4]` · `harbor [4,6]` · `highland [5,8]`, 웨이브 `7 + 보유 거점 수×2`.
+- **2단계 PR 추가 확인 (PR #10~#12 머지 후 `main @ 8074a1c`)**:
+  - `battle_rules.gd`: `AV_BASE = 10000`, `initial_av(mon) = AV_BASE / max(1, spd)`, 행동 종료 시 `reset_unit_av`. `FORMATION_SLOTS` 5슬롯(앞열 0·1은 x 57·70, 후열 2~4는 x 15·28·41, `FORMATION_Y_MID = 54`), `TANK_FRONT_DAMAGE_MULT = 0.88`, 적 표적 가중치 `2.0 / 1.5 / 1.0`, `ROLE_LABELS` = 탱커·원딜·서포터. `species.json`의 `role` 값은 `tank` / `ranged` / `support`.
+  - `unit_view.gd`: `Visual`(Node2D) 아래 `Body`(Sprite2D) · `HarnessRig`, 공개 훅 `flash(duration = 0.2)`(흰 2.4배 → 톤), `lunge(offset, duration = 0.12)`(QUAD OUT 왕복), `hop(height = -4.0, duration = 0.1)`; `_apply_visual_scale()`가 현재 턴 ×1.08 · 비활성 ×0.95 · `facing` 반전을 `_visual.scale`에 적용.
+  - `battle.gd` 연출: `_proj_fx` Line2D 폭 3.0 · 수명 `0.26 / speed`, `_ring_fx` 반경 62(범위) · 84+48(궁극), `_popup` 속성 main 색 · `!` = 유리 · `!!` = 궁극, `_shake` 최대 1.5(단일) · 2.6(유리) · 3.2(범위) · 1.6(적) · 6.5(궁극), 감쇠 16/s · 무대 오프셋 `×3.0`; `UNIT_SCALE = 0.55`, `STAGE_X_SCALE = 4.2`, `STAGE_Y_SCALE = 1.32`.
+  - `defense.gd` 연출: `_defender_cast`의 `dv.hop(-4.0, 0.1)` · `effects` `line`/`aoe`(반경 `skills.json radius`), `_use_command_skill` `#ffd447` 반경 78 · 0.35s, `FIELD_SCALE = 1.9`, `DEFENDER_SCALE = 0.27`, `RAIDER_SCALE = 0.3125`; `defense_field.gd` aoe 원 `r × (1.1 − t)` · line 2.5px.
+  - `skills.json` 27개(단일 15 · 범위 12) `shape` 매핑: §3.5 표대로 27/27(bolt 8 · strike 7 · burst 4 · wave 4 · field 4).
