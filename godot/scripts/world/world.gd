@@ -14,6 +14,7 @@ extends Node2D
 
 signal battle_requested(tile_type: String)
 signal defense_requested(town_id: String)
+signal garden_requested()
 
 const WorldMap := preload("res://scripts/world/world_map.gd")
 const WorldCanvasScript := preload("res://scripts/world/world_canvas.gd")
@@ -400,7 +401,7 @@ func _open_base_dialog(town_id: String) -> void:
 		GameState.save_game()
 		_show_dialog([
 			"%s 거점 코어를 활성화했다!" % str(tw.get("name", "")),
-			"원할 때 거점 코어에서 「습격 방어 시작」을 눌러 직접 진입할 수 있습니다.",
+			"거점 코어에서 「정원 가기」로 도트몬에게 일을 맡기고, 준비되면 「습격 방어 시작」으로 방어에 나서세요.",
 		])
 	else:
 		_open_bases_panel()
@@ -711,6 +712,8 @@ func _make_party_card(idx: int, mode: String, slot: String) -> PanelContainer:
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(name_label)
 	top.add_child(_make_el_pill(el_id, 8))
+	if str(mon.get("job", "")) != "":
+		top.add_child(UiKit.make_pill("작업 중", 8, UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, Color(0.98, 0.8, 0.08, 0.14), 8))
 	if dead:
 		top.add_child(UiKit.make_pill("기절", 8, UiKit.COLOR_RED, UiKit.COLOR_RED, Color(0.97, 0.44, 0.44, 0.16), 8))
 
@@ -938,7 +941,20 @@ func _open_bases_panel() -> void:
 				row.add_child(claim_btn)
 		column.add_child(panel)
 
+	if GameState.claimed_base_count() > 0:
+		var garden_btn := UiKit.make_button("정원 가기", true)
+		garden_btn.pressed.connect(_request_garden)
+		column.add_child(garden_btn)
+
 	_open_overlay(root)
+
+
+func _request_garden() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	_close_overlay()
+	garden_requested.emit()
 
 
 func _teleport_to_town(town_id: String) -> void:
