@@ -145,8 +145,8 @@ func _test_towns_json() -> void:
 	_eq_int(towns.size(), 3, "towns: 3 towns")
 	var expect := {
 		"gold": {"name": "금빛마을", "waveLv": [2, 4], "pool": [4, 5, 6, 7], "rewardMon": 1, "rewardSlot": "head"},
-		"harbor": {"name": "물결항구", "waveLv": [4, 6], "pool": [2, 9, 10, 7], "rewardMon": 4, "rewardSlot": "body"},
-		"highland": {"name": "별빛고원", "waveLv": [5, 8], "pool": [8, 9, 10, 11, 12], "rewardMon": 10, "rewardSlot": "gloves"},
+		"harbor": {"name": "물결항구", "waveLv": [7, 10], "pool": [2, 9, 10, 7], "rewardMon": 4, "rewardSlot": "body"},
+		"highland": {"name": "별빛고원", "waveLv": [12, 16], "pool": [8, 9, 10, 11, 12], "rewardMon": 10, "rewardSlot": "gloves"},
 	}
 	var all_coords_in_bounds := true
 	for tid in expect:
@@ -157,7 +157,7 @@ func _test_towns_json() -> void:
 		_eq_str(str(tw.get("rewardSlot", "")), str(expect[tid]["rewardSlot"]), "towns[%s]: rewardSlot preserved" % tid)
 		var wl: Array = tw.get("waveLv", [])
 		_check(wl.size() == 2 and int(wl[0]) == int(expect[tid]["waveLv"][0]) and int(wl[1]) == int(expect[tid]["waveLv"][1]),
-			"towns[%s]: waveLv preserved" % tid)
+			"towns[%s]: waveLv" % tid)
 		var pool: Array = tw.get("pool", [])
 		var pool_ok: bool = pool.size() == expect[tid]["pool"].size()
 		if pool_ok:

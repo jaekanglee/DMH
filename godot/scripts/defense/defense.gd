@@ -8,7 +8,7 @@ extends Control
 ## · 수비 자동 시전: 초 단위 쿨타임 = 스킬 cd × 0.72 · 적 2마리 이상이면 42% 확률로 범위 스킬
 ## · 지휘 스킬: 반경 78 · 범위 안의 모든 습격 적 HP -24 (범위 안에 적이 0마리면 사용 횟수·쿨타임 소비 없이 안내만) · 쿨타임 8초 · 1x/2x 배속
 ## · 평가(0~100): HP 35 + 최소 침범 거리 25 + 시간 20 + 스킬 절제 20 → S/A/B/C
-## · 보상: 골드 · 파티 EXP +24/신뢰도 +2 · 등급별 확률 하네스 드롭(미드롭 +40G) · 수호 도트몬 합류(파티 6마리↑ +80G)
+## · 보상: 골드 · 파티 EXP(습격 레벨 비례)/신뢰도 +2 · 등급별 확률 하네스 드롭(미드롭 +40G) · 수호 도트몬 합류(파티 6마리↑ +80G)
 ## 결과는 defense_finished(result)로 Main에 알린다.
 
 signal defense_finished(result: Dictionary)
@@ -30,6 +30,9 @@ const WAVE_BASE := 12
 const WAVE_PER_BASE := 2
 const RAIDER_HP_BASE := 90.0
 const RAIDER_HP_PER_LEVEL := 65.0
+## 수비대 피해량은 체력만큼 빨리 늘지 않으므로 이 레벨부터는 체력을 완만하게 늘린다.
+const RAIDER_HP_BEND_LEVEL := 5
+const RAIDER_HP_PER_HIGH_LEVEL := 20.0
 const DEFENDER_CD_SCALE := 0.72
 const AOE_CHANCE := 0.42
 const COMMAND_RADIUS := 78.0
@@ -72,6 +75,20 @@ var _notice_label: Label = null
 var _notice_t: float = 0.0
 var _speed_btn: Button = null
 var _command_btn: Button = null
+
+
+static func raider_hp(level: int) -> int:
+	var low := mini(level, RAIDER_HP_BEND_LEVEL)
+	return int(round(RAIDER_HP_BASE + float(low) * RAIDER_HP_PER_LEVEL + float(level - low) * RAIDER_HP_PER_HIGH_LEVEL))
+
+
+static func raid_gold(raiders: int, average_level: float) -> float:
+	## 평가 점수 배율을 곱하기 전 기본 골드.
+	return 150.0 + float(raiders) * (9.0 + average_level * 3.0)
+
+
+static func raid_exp(average_level: float) -> int:
+	return int(round(average_level * 8.0))
 
 
 static func wave_count(base_count: int) -> int:
@@ -257,7 +274,7 @@ func _spawn_raider() -> void:
 	else:
 		x = 178.0
 		y = CORE_Y + float(BattleRules.rand_int(-24, 24))
-	var max_hp := int(round(RAIDER_HP_BASE + float(lv) * RAIDER_HP_PER_LEVEL))
+	var max_hp := raider_hp(lv)
 	var sp: Dictionary = GameData.get_species(sp_id)
 	var el := str(sp.get("el", "neutral"))
 	## 디펜스 적도 레벨 기준으로 해금된 스킬을 보유한다(빈 슬롯 자동 장착 포함).
@@ -537,11 +554,13 @@ func _finish_win() -> void:
 	elif total_score >= int(thresholds.get("B", 52)):
 		grade = "B"
 
-	var reward := int(round((150.0 + float(wave_total) * 18.0) * (1.0 + float(total_score) / 150.0)))
+	var raid_lv: Array = town.get("waveLv", [2, 4])
+	var average_level := (float(raid_lv[0]) + float(raid_lv[1])) * 0.5
+	var reward := int(round(raid_gold(wave_total, average_level) * (1.0 + float(total_score) / 150.0)))
 	GameState.add_gold(reward)
 	var learned_notes: Array[String] = []
 	for m in GameState.party:
-		BattleRules.add_exp(m, 24)
+		BattleRules.add_exp(m, raid_exp(average_level))
 		BattleRules.gain_trust(m, 2)
 		var lvl_res: Dictionary = BattleRules.process_level_ups_with_unlocks(m)
 		var learned: Array = lvl_res.get("learned_skills", [])

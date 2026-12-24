@@ -308,7 +308,8 @@ func _begin_encounter() -> void:
 func _update_zone(initial: bool) -> void:
 	var zone := WorldMap.zone_info(GameState.tx, GameState.ty)
 	var zone_name := str(zone.get("name", ""))
-	var subtitle := str(zone.get("subtitle", ""))
+	var wilds: Dictionary = GameData.spawns[zone_name]
+	var subtitle := "%s · 야생 Lv.%d~%d" % [str(zone.get("subtitle", "")), int(wilds["min"]), int(wilds["max"])]
 	var discovered_now := false
 	var town_id := WorldMap.town_by_name(zone_name)
 	if town_id == "":
