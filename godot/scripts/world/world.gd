@@ -572,7 +572,7 @@ func _make_el_pill(el_id: String, font_size: int = 9) -> PanelContainer:
 	return UiKit.make_pill(str(info.get("name", el_id)), font_size, col, col, Color(col.r, col.g, col.b, 0.22), 8)
 
 
-func _make_mon_sprite_rect(species_id: int, px: float) -> TextureRect:
+func _make_mon_sprite_rect(species_id: int, px: float, rare: bool = false) -> TextureRect:
 	var rect := TextureRect.new()
 	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -580,9 +580,7 @@ func _make_mon_sprite_rect(species_id: int, px: float) -> TextureRect:
 	rect.custom_minimum_size = Vector2(px, px)
 	rect.size = Vector2(px, px)
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var path := "res://assets/sprites/m%d.png" % species_id
-	if ResourceLoader.exists(path):
-		rect.texture = load(path)
+	rect.texture = UiKit.load_species_texture(species_id, rare)
 	return rect
 
 
@@ -772,7 +770,7 @@ func _make_party_card(idx: int, mode: String, slot: String) -> PanelContainer:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(row)
 
-	var sprite := _make_mon_sprite_rect(int(mon.get("speciesId", 1)), 44.0)
+	var sprite := _make_mon_sprite_rect(int(mon.get("speciesId", 1)), 44.0, bool(mon.get("rare", false)))
 	if dead:
 		sprite.modulate = Color(0.45, 0.45, 0.45, 0.8)
 	row.add_child(sprite)
@@ -795,6 +793,8 @@ func _make_party_card(idx: int, mode: String, slot: String) -> PanelContainer:
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(name_label)
 	top.add_child(_make_el_pill(el_id, 8))
+	if bool(mon.get("rare", false)):
+		top.add_child(UiKit.make_rare_pill(8))
 	if str(mon.get("job", "")) != "":
 		top.add_child(UiKit.make_pill("작업 중", 8, UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, Color(0.98, 0.8, 0.08, 0.14), 8))
 	if BattleRules.can_evolve(mon):
@@ -932,7 +932,7 @@ func _open_appraiser() -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		panel.add_child(row)
-		row.add_child(_make_mon_sprite_rect(int(mon.get("speciesId", 1)), 40.0))
+		row.add_child(_make_mon_sprite_rect(int(mon.get("speciesId", 1)), 40.0, bool(mon.get("rare", false))))
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 1)

@@ -25,6 +25,8 @@ const EXP_PER_ENEMY_LEVEL := 5.0
 const EXP_DROP_PER_LEVEL := 0.2
 const EXP_MIN_RATIO := 0.1
 const GOLD_PER_ENEMY_LEVEL := 8
+## 야생에서 색이 다른 희귀 개체가 나올 확률. 능력치는 보통 개체와 같다.
+const RARE_CHANCE := 0.01
 ## 레벨별 스킬 해금 테이블 — 종족의 (field, index) 스킬이 해당 레벨에 해금된다.
 ## 배열이 짧은 종(종 4~11은 extraPouch가 2개(7단계), 종 1·2·3·12는 3개(8단계))은 그 단계를 건너뛴다.
 const SKILL_UNLOCK_TABLE: Array = [
@@ -366,6 +368,10 @@ static func summarize_learned_notes(learned_notes: Array[String]) -> String:
 	if learned_notes.size() <= 2:
 		return " · ".join(learned_notes)
 	return "%s · 외 %d개 습득!" % [learned_notes[0], learned_notes.size() - 1]
+
+
+static func roll_rare() -> bool:
+	return randf() < RARE_CHANCE
 
 
 static func make_mon(species_id: int, level: int) -> Dictionary:

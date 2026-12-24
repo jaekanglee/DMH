@@ -279,7 +279,9 @@ func _add_wild_enemies() -> void:
 	for i in range(count):
 		var sp_id := int(pool[randi() % pool.size()])
 		var lv := BattleRules.rand_int(min_lv, max_lv)
-		_add_enemy(BattleRules.make_mon(sp_id, lv))
+		var mon := BattleRules.make_mon(sp_id, lv)
+		mon["rare"] = BattleRules.roll_rare()
+		_add_enemy(mon)
 
 
 func _filled_slot_count() -> int:
@@ -1281,6 +1283,7 @@ func _throw_ball_at(enemy_idx: int) -> void:
 		if typeof(GameState.dex.get("caught")) != TYPE_DICTIONARY:
 			GameState.dex["caught"] = {}
 		GameState.dex["caught"][str(tmon.get("speciesId", 0))] = true
+		GameState.record_rare(tmon)
 		var caught: Dictionary = tmon.duplicate(true)
 		caught["hp"] = maxi(1, int(caught.get("hp", 1)))
 		BattleRules.normalize_mon(caught)
@@ -1491,7 +1494,7 @@ func _build_deploy_ui() -> void:
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 8)
 	column.add_child(title_row)
-	var title := UiKit.make_label("%s 전황 확인 & 파티 편성" % ("야생 조우!" if boss_id == "" else "보스전!"), 14, UiKit.COLOR_GOLD)
+	var title := UiKit.make_label("%s 전황 확인 & 파티 편성" % _encounter_title(), 14, UiKit.COLOR_GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(title)
@@ -1654,7 +1657,7 @@ func _make_formation_slot_card(slot: int) -> PanelContainer:
 		row_box.add_theme_constant_override("separation", 3)
 		row_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(row_box)
-		row_box.add_child(_sprite_rect(sid, 26.0))
+		row_box.add_child(_sprite_rect(mon, 26.0))
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 0)
@@ -1687,6 +1690,14 @@ func _make_formation_slot_card(slot: int) -> PanelContainer:
 	return card
 
 
+func _encounter_title() -> String:
+	if boss_id != "":
+		return "보스전!"
+	if enemies.any(func(e: Dictionary) -> bool: return bool(e["mon"].get("rare", false))):
+		return "색이 다른 도트몬 발견!"
+	return "야생 조우!"
+
+
 func _make_enemy_mini_card(mon: Dictionary) -> PanelContainer:
 	var sid := int(mon.get("speciesId", 1))
 	var sp: Dictionary = GameData.get_species(sid)
@@ -1703,7 +1714,7 @@ func _make_enemy_mini_card(mon: Dictionary) -> PanelContainer:
 	card.add_child(col)
 	var center := CenterContainer.new()
 	col.add_child(center)
-	center.add_child(_sprite_rect(sid, 30.0))
+	center.add_child(_sprite_rect(mon, 30.0))
 	var name_label := UiKit.make_label(str(mon.get("name", "?")), 9, UiKit.COLOR_TEXT)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(name_label)
@@ -1716,6 +1727,8 @@ func _make_enemy_mini_card(mon: Dictionary) -> PanelContainer:
 	col.add_child(pill_row)
 	pill_row.add_child(_role_short_pill(role, 7))
 	pill_row.add_child(_el_pill(el_id, 7))
+	if bool(mon.get("rare", false)):
+		col.add_child(UiKit.make_rare_pill(7))
 	return card
 
 
@@ -1740,7 +1753,7 @@ func _make_deploy_party_card(party_idx: int) -> PanelContainer:
 	row.add_theme_constant_override("separation", 4)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(row)
-	var sprite := _sprite_rect(sid, 32.0)
+	var sprite := _sprite_rect(mon, 32.0)
 	if dead:
 		sprite.modulate = Color(0.4, 0.4, 0.4, 0.8)
 	row.add_child(sprite)
@@ -1818,7 +1831,7 @@ func _on_formation_slot_pressed(slot: int) -> void:
 		_refresh_ui()
 
 
-func _sprite_rect(species_id: int, px: float) -> TextureRect:
+func _sprite_rect(mon: Dictionary, px: float) -> TextureRect:
 	var rect := TextureRect.new()
 	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1826,9 +1839,7 @@ func _sprite_rect(species_id: int, px: float) -> TextureRect:
 	rect.custom_minimum_size = Vector2(px, px)
 	rect.size = Vector2(px, px)
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var path := "res://assets/sprites/m%d.png" % species_id
-	if ResourceLoader.exists(path):
-		rect.texture = load(path)
+	rect.texture = UiKit.load_species_texture(int(mon.get("speciesId", 1)), bool(mon.get("rare", false)))
 	return rect
 
 
@@ -2032,7 +2043,7 @@ func _make_timeline_slot(u: Dictionary, is_current: bool, slot_idx: int) -> Pane
 	slot.custom_minimum_size = Vector2(px, px)
 	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slot.add_theme_stylebox_override("panel", UiKit.style_box(border, 3 if is_current else 2, 8 if is_current else 6, bg, 3, 2))
-	slot.add_child(_sprite_rect(sid, px - 8.0))
+	slot.add_child(_sprite_rect(mon, px - 8.0))
 	return slot
 
 
