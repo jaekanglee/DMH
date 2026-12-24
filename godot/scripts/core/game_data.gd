@@ -19,6 +19,8 @@ var fusion_ults: Dictionary = {}
 ## 2층 VFX 프리셋(9속성 × 5모양) · 3층 트윈 모션 프리셋(4패턴 + 타격감) — SPECIES_COMBAT_DESIGN §3·§4
 var vfx_presets: Dictionary = {}
 var motion_presets: Dictionary = {}
+## 정원 시설·자원·제작법 (scripts/garden/garden_rules.gd가 읽는다)
+var garden: Dictionary = {}
 
 ## 로드 실패 사유. 비어 있으면 정상.
 var load_errors: PackedStringArray = PackedStringArray()
@@ -38,6 +40,7 @@ func reload() -> void:
 	fusion_ults = _load_json("fusion_ults.json")
 	vfx_presets = _load_json("vfx_presets.json")
 	motion_presets = _load_json("motion_presets.json")
+	garden = _load_json("garden.json")
 	data_loaded.emit()
 
 

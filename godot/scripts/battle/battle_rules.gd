@@ -53,6 +53,11 @@ static func _new_uid() -> String:
 	return "%s%s" % [str(Time.get_ticks_usec()), str(randi_range(1000, 9999))]
 
 
+static func can_fight(mon: Dictionary) -> bool:
+	## 출전 가능 여부 — 기절하지 않았고 정원에서 작업 중이 아니어야 한다. 야생 전투·디펜스·월드 공용.
+	return int(mon.get("hp", 0)) > 0 and str(mon.get("job", "")) == ""
+
+
 # ---- 개체값(IV) · 신뢰도 · 능력치 ----
 
 static func roll_iv(species_id: int) -> Dictionary:

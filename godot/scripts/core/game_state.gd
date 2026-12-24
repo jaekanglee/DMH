@@ -4,6 +4,7 @@ extends Node
 ## 한 파일로 합쳤다. 필드 이름은 HTML5 버전과 1:1로 맞춰 이관 시 대조하기 쉽게 했다.
 
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
+const GardenRules := preload("res://scripts/garden/garden_rules.gd")
 
 signal gold_changed(amount: int)
 signal party_changed()
@@ -11,6 +12,7 @@ signal town_discovered(town_id: String)
 signal base_claimed(town_id: String)
 signal harness_bag_changed()
 signal bag_changed()
+signal garden_changed()
 
 const SAVE_PATH := "user://save.json"
 const SAVE_VERSION := 1
@@ -34,6 +36,7 @@ var dex: Dictionary = {"seen": {}, "caught": {}}
 var bases: Dictionary = {}
 var discovered: Dictionary = {"gold": true}
 var harness_bag: Array[Dictionary] = []
+var garden: Dictionary = {}
 
 
 func _ready() -> void:
@@ -50,6 +53,7 @@ func new_game() -> void:
 	bases = {}
 	discovered = {"gold": true}
 	harness_bag.clear()
+	garden = GardenRules.new_garden()
 	_place_at_town_spawn(START_TOWN_ID)
 	gold_changed.emit(gold)
 	party_changed.emit()
@@ -118,6 +122,61 @@ func use_bag_item(item_id: String, count: int = 1) -> bool:
 	bag[item_id] = have - count
 	bag_changed.emit()
 	return true
+
+
+# ---- 정원 (규칙은 garden_rules.gd) ----
+
+func _now(now: int) -> int:
+	return now if now >= 0 else int(Time.get_unix_time_from_system())
+
+
+func tick_garden(now: int = -1) -> void:
+	## 마지막 정산 이후의 생산을 반영한다. now는 유닉스 초(생략하면 현재 시각).
+	GardenRules.tick(garden, party, _now(now))
+	garden_changed.emit()
+
+
+func assign_job(party_idx: int, facility_id: String, now: int = -1) -> String:
+	## 도트몬을 시설에 배정한다(facility_id가 ""이면 해제). 성공하면 "", 실패하면 안내 문구를 돌려준다.
+	if party_idx < 0 or party_idx >= party.size():
+		return "도트몬을 찾을 수 없어요."
+	var mon: Dictionary = party[party_idx]
+	var current := str(mon.get("job", ""))
+	if facility_id == current:
+		return ""
+	if facility_id != "":
+		var fac := GardenRules.facility(facility_id)
+		if fac.is_empty():
+			return "없는 시설이에요."
+		if claimed_base_count() <= 0:
+			return "거점을 먼저 활성화해 주세요."
+		if int(mon.get("hp", 0)) <= 0:
+			return "기절한 도트몬은 일할 수 없어요."
+		if party.filter(func(m: Dictionary) -> bool: return str(m.get("job", "")) == facility_id).size() >= int(fac["seats"]):
+			return "%s 자리가 가득 찼어요." % str(fac["name"])
+		if current == "" and party.filter(BattleRules.can_fight).size() <= 1:
+			return "싸울 수 있는 도트몬이 최소 1마리는 남아야 해요."
+	tick_garden(now)
+	mon["job"] = facility_id
+	party_changed.emit()
+	return ""
+
+
+func craft_harness(slot: String, grade: String) -> String:
+	## 정원 공방 제작. 성공하면 "", 실패하면 안내 문구를 돌려주고 아무것도 소모하지 않는다.
+	var recipe := GardenRules.recipe(grade)
+	if recipe.is_empty() or not HARNESS_SLOT_ORDER.has(slot):
+		return "제작할 수 없는 장비예요."
+	if harness_bag.size() >= MAX_HARNESS_BAG:
+		return "장비 가방이 가득 찼어요."
+	if gold < int(recipe["gold"]):
+		return "골드가 부족해요."
+	if not GardenRules.pay_recipe(garden, grade):
+		return "재료가 부족해요."
+	spend_gold(int(recipe["gold"]))
+	add_harness(BattleRules.roll_harness(slot, grade, "정원"))
+	garden_changed.emit()
+	return ""
 
 
 # ---- UI용 상태 변경 API (장비·스킬·소모품) ----
@@ -292,6 +351,7 @@ func to_dict() -> Dictionary:
 		"bases": bases,
 		"discovered": discovered,
 		"harness_bag": harness_bag,
+		"garden": garden,
 	}
 
 
@@ -335,6 +395,9 @@ func from_dict(raw: Dictionary) -> void:
 		if typeof(entry) == TYPE_DICTIONARY:
 			## 불러오기 시 현재 레벨 기준으로 해금된 스킬만 갖도록 보정한다.
 			party.append(BattleRules.normalize_mon(entry))
+			if GardenRules.facility(str(entry.get("job", ""))).is_empty():
+				entry["job"] = ""
+	garden = GardenRules.sanitize(data.get("garden"))
 
 	var loaded_bag: Variant = data.get("bag", {})
 	if typeof(loaded_bag) == TYPE_DICTIONARY:
