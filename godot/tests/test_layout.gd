@@ -13,6 +13,7 @@ var failed := 0
 func _ready() -> void:
 	await _test_battle_cards_show_level()
 	await _test_defense_ground_fills_screen()
+	await _test_dex_detail_fits()
 	print("=== RESULT: PASS=%d FAIL=%d ===" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -77,3 +78,25 @@ func _test_defense_ground_fills_screen() -> void:
 		var core: Vector2 = to_screen * Vector2(d.CORE_X, d.CORE_Y)
 		_check(absf(core.y - ratio.y * 0.5) <= 21.0, "defense core is centered on %s" % ratio)
 		vp.free()
+
+
+func _test_dex_detail_fits() -> void:
+	## 정보가 가장 많은 상태(포획·희귀색·진화)로 모든 종이 640×360 안에 들어가야 한다.
+	GameState.new_game()
+	for id in GameData.species:
+		for key in ["seen", "caught", "rare"]:
+			GameState.dex.get_or_add(key, {})[id] = true
+	var vp := SubViewport.new()
+	vp.size = Vector2i(640, 360)
+	add_child(vp)
+	var p = load("res://scenes/ui/DexPanel.tscn").instantiate()
+	vp.add_child(p)
+	for has_rare in [true, false]:
+		if not has_rare:
+			GameState.dex["rare"].clear()
+		for id in GameData.species:
+			p.select(int(id))
+			await _frames()
+			var bottom: float = p.detail.get_parent().get_global_rect().end.y
+			_check(bottom <= 350.0, "dex detail fits: %s rare=%s (bottom %.0f)" % [GameData.species[id]["name"], has_rare, bottom])
+	vp.free()

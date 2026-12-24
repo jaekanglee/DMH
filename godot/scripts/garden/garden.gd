@@ -282,7 +282,7 @@ func _make_mon_row(idx: int) -> PanelContainer:
 	var row := HBoxContainer.new()
 	card.add_child(row)
 	var sprite := TextureRect.new()
-	sprite.texture = UiKit.load_species_texture(int(mon.get("speciesId", 1)))
+	sprite.texture = UiKit.load_species_texture(int(mon.get("speciesId", 1)), bool(mon.get("rare", false)))
 	sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sprite.custom_minimum_size = Vector2(30.0, 30.0)
 	row.add_child(sprite)

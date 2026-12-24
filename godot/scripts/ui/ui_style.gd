@@ -119,12 +119,13 @@ static func element_color(el_id: String) -> Color:
 	return Color.from_string(str(info.get("color", "#7d8590")), COLOR_TEXT_DIM)
 
 
-static func species_sprite_path(species_id: int) -> String:
-	return "%sm%d.png" % [SPRITE_DIR, species_id]
+static func species_sprite_path(species_id: int, rare: bool = false) -> String:
+	## rare: 색이 다른 희귀 개체 그림(tools/build_rare_sprites.gd가 만든다).
+	return "%s%sm%d.png" % [SPRITE_DIR, "rare/" if rare else "", species_id]
 
 
-static func load_species_texture(species_id: int) -> Texture2D:
-	var path := species_sprite_path(species_id)
+static func load_species_texture(species_id: int, rare: bool = false) -> Texture2D:
+	var path := species_sprite_path(species_id, rare)
 	if ResourceLoader.exists(path):
 		var tex: Resource = load(path)
 		if tex is Texture2D:
@@ -171,6 +172,10 @@ static func make_pill(text: String, font_size: int, text_color: Color, border: C
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pill.add_child(label)
 	return pill
+
+
+static func make_rare_pill(font_size: int) -> PanelContainer:
+	return make_pill("희귀색", font_size, COLOR_TRUST_FILL, COLOR_TRUST_FILL, Color(COLOR_TRUST_FILL, 0.16), 8)
 
 
 static func make_button(text: String, primary: bool = false, danger: bool = false) -> Button:

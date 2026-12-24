@@ -103,6 +103,19 @@ func dex_state(species_id: int) -> String:
 	return ""
 
 
+func record_rare(mon: Dictionary) -> void:
+	## 색이 다른 개체를 얻었으면 도감에 따로 기록한다.
+	if not bool(mon.get("rare", false)):
+		return
+	if typeof(dex.get("rare")) != TYPE_DICTIONARY:
+		dex["rare"] = {}
+	dex["rare"][str(mon["speciesId"])] = true
+
+
+func dex_has_rare(species_id: int) -> bool:
+	return dex.get("rare", {}).has(str(species_id))
+
+
 func dex_count(state: String) -> int:
 	## 해당 단계에 이른 종 수. 포획한 종은 발견에도 포함한다.
 	return GameData.species.keys().filter(func(id: String) -> bool:
@@ -205,6 +218,7 @@ func evolve_mon(party_idx: int, now: int = -1) -> String:
 		if typeof(dex.get(key)) != TYPE_DICTIONARY:
 			dex[key] = {}
 		dex[key][str(mon["speciesId"])] = true
+	record_rare(mon)
 	save_game()
 	party_changed.emit()
 	return ""

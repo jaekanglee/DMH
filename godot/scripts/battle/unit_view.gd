@@ -110,7 +110,7 @@ func refresh() -> void:
 		return
 	_apply_visual_scale()
 	var sid := int(mon.get("speciesId", 1))
-	var path := SPRITE_DIR + "m%d.png" % sid
+	var path := SPRITE_DIR + ("rare/" if bool(mon.get("rare", false)) else "") + "m%d.png" % sid
 	if ResourceLoader.exists(path) and _sprite != null:
 		_sprite.texture = load(path)
 	var harness: Variant = mon.get("harness")

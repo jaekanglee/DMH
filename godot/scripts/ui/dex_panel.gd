@@ -72,7 +72,7 @@ func _build() -> void:
 	column.add_child(title_row)
 	title_row.add_child(UiKit.make_label("도감", 14, UiKit.COLOR_GOLD))
 	var total := GameData.species_count()
-	var progress := UiKit.make_label("발견 %d/%d · 포획 %d/%d" % [GameState.dex_count("seen"), total, GameState.dex_count("caught"), total], 10, UiKit.COLOR_TEXT_MUTED)
+	var progress := UiKit.make_label("발견 %d/%d · 포획 %d/%d · 희귀 %d/%d" % [GameState.dex_count("seen"), total, GameState.dex_count("caught"), total, GameState.dex.get("rare", {}).size(), total], 10, UiKit.COLOR_TEXT_MUTED)
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(progress)
 	var close_btn := UiKit.make_button("닫기")
@@ -116,7 +116,8 @@ func _make_cell(id: int) -> PanelContainer:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 0)
 	cell.add_child(col)
-	col.add_child(UiKit.make_label("No.%02d" % id, 8, STATE_COLORS[state]))
+	var number := "No.%02d%s" % [id, " · 희귀" if GameState.dex_has_rare(id) else ""]
+	col.add_child(UiKit.make_label(number, 8, STATE_COLORS[state]))
 	col.add_child(_make_sprite(id, 44.0))
 	var name_label := _centered(_shown_name(id), 9, UiKit.COLOR_TEXT_DIM if state == "" else UiKit.COLOR_TEXT)
 	name_label.clip_text = true
@@ -136,7 +137,12 @@ func _style_cell(id: int) -> void:
 func _refresh_detail() -> void:
 	UiKit.clear_children(detail)
 	var state: String = GameState.dex_state(selected_id)
-	detail.add_child(_make_sprite(selected_id, 88.0))
+	var looks := HBoxContainer.new()
+	looks.alignment = BoxContainer.ALIGNMENT_CENTER
+	detail.add_child(looks)
+	looks.add_child(_make_sprite(selected_id, 84.0))
+	if GameState.dex_has_rare(selected_id):
+		looks.add_child(_make_sprite(selected_id, 84.0, true))
 	detail.add_child(_centered(_shown_name(selected_id), 13, UiKit.COLOR_TEXT))
 
 	var pills := HBoxContainer.new()
@@ -164,15 +170,17 @@ func _refresh_detail() -> void:
 	if not evo.is_empty():
 		detail.add_child(UiKit.make_label("진화", 10, UiKit.COLOR_GOLD_SOFT))
 		detail.add_child(_paragraph("Lv.%d → %s" % [int(evo["level"]), _shown_name(int(evo["to"]))]))
+	if not GameState.dex_has_rare(selected_id):
+		detail.add_child(_paragraph("색이 다른 개체도 있어요.", UiKit.COLOR_TEXT_DIM))
 
 
 func _shown_name(id: int) -> String:
 	return UNKNOWN_NAME if GameState.dex_state(id) == "" else str(GameData.get_species(id).get("name", UNKNOWN_NAME))
 
 
-func _make_sprite(id: int, px: float) -> TextureRect:
+func _make_sprite(id: int, px: float, rare: bool = false) -> TextureRect:
 	var rect := TextureRect.new()
-	rect.texture = UiKit.load_species_texture(id)
+	rect.texture = UiKit.load_species_texture(id, rare)
 	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

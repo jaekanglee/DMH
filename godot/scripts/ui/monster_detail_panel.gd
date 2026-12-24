@@ -300,7 +300,7 @@ func _refresh() -> void:
 	var level := int(mon.get("level", 1))
 	_title_label.text = "%s 상세" % mon_name
 
-	_sprite_rect.texture = UiKit.load_species_texture(species_id)
+	_sprite_rect.texture = UiKit.load_species_texture(species_id, bool(mon.get("rare", false)))
 	_apply_rig(species_id, UiKit.mon_harness(mon))
 
 	_name_label.text = mon_name
@@ -312,6 +312,8 @@ func _refresh() -> void:
 	_meta_row.add_child(UiKit.make_label("Lv.%d" % level, 11, UiKit.COLOR_TEXT_MUTED))
 	_meta_row.add_child(UiKit.make_pill(str(el_info.get("name", el_id)), 9, el_col, el_col,
 		Color(el_col.r, el_col.g, el_col.b, 0.22), 9))
+	if bool(mon.get("rare", false)):
+		_meta_row.add_child(UiKit.make_rare_pill(9))
 
 	var max_hp := int(mon.get("maxHp", 1))
 	var hp := int(mon.get("hp", 0))
