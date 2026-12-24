@@ -85,7 +85,7 @@ static func advance(garden: Dictionary, party: Array, seconds: float) -> void:
 			if not rates.has(id):
 				continue
 			var fac: Dictionary = facilities[id]
-			if int(stock[fac["output"]]) >= cap or not _has_materials(stock, fac["input"]):
+			if int(stock[fac["output"]]) >= cap or not _can_consume(stock, fac):
 				continue
 			var p := float(progress.get(id, 0.0)) + float(rates[id]) * dt
 			if p >= 1.0 - EPS:
@@ -106,6 +106,15 @@ static func tick(garden: Dictionary, party: Array, now: int) -> void:
 static func _has_materials(stock: Dictionary, materials: Dictionary) -> bool:
 	for id in materials:
 		if int(stock[id]) < int(materials[id]):
+			return false
+	return true
+
+
+static func _can_consume(stock: Dictionary, fac: Dictionary) -> bool:
+	## 재료를 쓰고도 keep만큼 남아야 일한다 — 제련소가 C등급 제작용 광석까지 녹이지 않게 한다.
+	var keep: Dictionary = fac.get("keep", {})
+	for id in fac["input"]:
+		if int(stock[id]) < int(fac["input"][id]) + int(keep.get(id, 0)):
 			return false
 	return true
 
