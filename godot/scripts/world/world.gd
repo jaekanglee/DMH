@@ -290,18 +290,17 @@ func _on_step_complete() -> void:
 	var t := WorldMap.tile_at(_rows, GameState.tx, GameState.ty)
 	if WorldMap.is_encounter_tile(t):
 		if randf() < ENCOUNTER_CHANCE:
-			var has_alive := false
-			for m in GameState.party:
-				if int(m.get("hp", 0)) > 0:
-					has_alive = true
-					break
-			if not has_alive:
-				BattleRules.heal_party()
-				GameState.save_game()
-				_show_dialog(["기절해서 치유의 샘에서 회복했어요!"])
-				return
-			_leaving = true
-			battle_requested.emit(t)
+			_begin_encounter(t)
+
+
+func _begin_encounter(tile_type: String) -> void:
+	if not GameState.party.any(BattleRules.can_fight):
+		BattleRules.heal_party()
+		GameState.save_game()
+		_show_dialog(["기절해서 치유의 샘에서 회복했어요!"])
+		return
+	_leaving = true
+	battle_requested.emit(tile_type)
 
 
 func _update_zone(initial: bool) -> void:
@@ -410,7 +409,7 @@ func _open_base_dialog(town_id: String) -> void:
 func _request_defense(town_id: String) -> void:
 	if _leaving:
 		return
-	if not GameState.party.any(func(m: Dictionary) -> bool: return int(m.get("hp", 0)) > 0):
+	if not GameState.party.any(BattleRules.can_fight):
 		_show_dialog(["싸울 수 있는 도트몬이 없어요! 치유의 샘에서 회복한 뒤 다시 도전하세요."])
 		return
 	_leaving = true

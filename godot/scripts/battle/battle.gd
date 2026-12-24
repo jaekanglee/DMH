@@ -235,17 +235,14 @@ static func stage_slot_position(side: String, idx: int, count: int, viewport_siz
 # ---- 전투 시작 ----
 
 func _start_wild_battle() -> void:
-	## index.html startWildBattle(): 1~5마리 무리(초반엔 생존 파티 + 1 이하), 타일별 출현 풀·레벨, dex.seen 기록.
+	## index.html startWildBattle(): 1~5마리 무리(초반엔 출전 가능한 파티 + 1 이하), 타일별 출현 풀·레벨, dex.seen 기록.
 	var table: Dictionary = SPAWN_TABLE.get(tile_type, SPAWN_TABLE["g"])
 	var pool: Array = table["pool"]
 	var min_lv := int(table["min"])
 	var max_lv := int(table["max"])
-	## 파티가 적은 초반에는 무리 크기를 생존 파티 + 1마리로 제한한다(혼자면 최대 2마리).
-	var living := 0
-	for m in GameState.party:
-		if int(m.get("hp", 0)) > 0:
-			living += 1
-	var count := BattleRules.rand_int(1, mini(5, living + 1))
+	## 파티가 적은 초반에는 무리 크기를 출전 가능한 파티 + 1마리로 제한한다(혼자면 최대 2마리).
+	var fighters := GameState.party.filter(BattleRules.can_fight).size()
+	var count := BattleRules.rand_int(1, mini(5, fighters + 1))
 	for i in range(count):
 		var sp_id := int(pool[randi() % pool.size()])
 		var lv := BattleRules.rand_int(min_lv, max_lv)
@@ -298,7 +295,7 @@ func _auto_fill_formation() -> void:
 		formation_slots[slot] = -1
 	var alive: Array[int] = []
 	for i in range(GameState.party.size()):
-		if int(GameState.party[i].get("hp", 0)) > 0 and alive.size() < BattleRules.FORMATION_SLOT_COUNT:
+		if BattleRules.can_fight(GameState.party[i]) and alive.size() < BattleRules.FORMATION_SLOT_COUNT:
 			alive.append(i)
 	for p_idx in alive:
 		var role := BattleRules.get_role(GameState.party[p_idx])
@@ -314,7 +311,7 @@ func _deploy_entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for slot in range(BattleRules.FORMATION_SLOT_COUNT):
 		var p_idx := formation_slots[slot]
-		if p_idx >= 0 and p_idx < GameState.party.size() and int(GameState.party[p_idx].get("hp", 0)) > 0:
+		if p_idx >= 0 and p_idx < GameState.party.size() and BattleRules.can_fight(GameState.party[p_idx]):
 			out.append({"party_idx": p_idx, "slot": slot, "row": BattleRules.slot_row(slot)})
 	if out.is_empty() and not picked_idxs.is_empty():
 		for k in range(picked_idxs.size()):
@@ -1578,7 +1575,7 @@ func _make_deploy_party_card(party_idx: int) -> PanelContainer:
 	var el_id := str(sp.get("el", "neutral"))
 	var role := BattleRules.get_role(mon)
 	var picked: bool = picked_idxs.has(party_idx)
-	var dead: bool = int(mon.get("hp", 0)) <= 0
+	var dead: bool = not BattleRules.can_fight(mon)
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = Vector2(0, 44)
@@ -1640,6 +1637,9 @@ func _toggle_pick(party_idx: int) -> void:
 			_toast("최대 5마리까지 출전 가능!")
 			return
 		if party_idx < 0 or party_idx >= GameState.party.size():
+			return
+		if str(GameState.party[party_idx].get("job", "")) != "":
+			_toast("정원에서 작업 중이에요!")
 			return
 		var role := BattleRules.get_role(GameState.party[party_idx])
 		var pref := BattleRules.preferred_row(role)

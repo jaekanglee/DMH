@@ -1,7 +1,7 @@
 extends Control
 ## 실시간 탑다운 타운 디펜스 — index.html startDefense · spawnRaider · stepDefense 이식.
 ##
-## · 코어 HP 120 · 코어 주위 링 6자리에 파티 앞에서부터 기절하지 않은 최대 6마리 자동 배치
+## · 코어 HP 120 · 코어 주위 링 6자리에 파티 앞에서부터 출전 가능한(기절·정원 작업 중 제외) 최대 6마리 자동 배치
 ## · 웨이브 12 + 보유 거점 수×2 (즉시 2마리, 이후 1.05~1.75초 간격)
 ## · 적: maxHp = round(90 + lv×45) · 속도 12~16 · 코어 10m 이내 도달 시 코어 피해 8 + lv×2 후 소멸
 ## · 4방향(상·하·좌·우) 외곽 등장 + 붉게 점멸하는 쉐브론 경고
@@ -14,6 +14,7 @@ extends Control
 signal defense_finished(result: Dictionary)
 
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
+const GardenRules := preload("res://scripts/garden/garden_rules.gd")
 const UnitViewScript := preload("res://scripts/battle/unit_view.gd")
 const DefenseFieldScript := preload("res://scripts/defense/defense_field.gd")
 const UiKit := preload("res://scripts/ui/ui_style.gd")
@@ -196,7 +197,7 @@ func _start_defense() -> void:
 		var i := defenders.size()
 		if i >= MAX_DEFENDERS:
 			break
-		if int(m.get("hp", 0)) <= 0:
+		if not BattleRules.can_fight(m):
 			continue
 		BattleRules.normalize_mon(m)
 		var pos: Array = RING_POS[i]
@@ -603,10 +604,19 @@ func _finish_lose() -> void:
 	if finished:
 		return
 	finished = true
+	var lines := ["거점이 뚫렸지만 마을 사람들이 도와줬어요! 파트너를 키워 다시 막아 봅시다."]
+	GameState.tick_garden()
+	var lost := GardenRules.apply_raid_loss(GameState.garden)
+	if not lost.is_empty():
+		var parts: Array[String] = []
+		for id in lost:
+			parts.append("%s -%d" % [GardenRules.resource_name(id), int(lost[id])])
+		lines.append("정원 창고를 털렸어요: %s" % " · ".join(parts))
+	GameState.save_game()
 	defense_finished.emit({
 		"result": "lose",
 		"town_id": town_id,
 		"town_name": str(town.get("name", town_id)),
 		"next_raid_delay": float(BattleRules.rand_int(28, 45)),
-		"lines": ["거점이 뚫렸지만 마을 사람들이 도와줬어요! 파트너를 키워 다시 막아 봅시다."],
+		"lines": lines,
 	})
