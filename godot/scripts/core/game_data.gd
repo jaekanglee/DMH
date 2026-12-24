@@ -26,6 +26,9 @@ var evolutions: Dictionary = {}
 var spawns: Dictionary = {}
 ## 머리 장비 위치·크기(scripts/gear/harness_rig.gd가 읽는다)
 var head_gear: Dictionary = {}
+## 구역 보스(id → 종·레벨·위치·배율·보상)와 이긴 뒤 다시 나타날 때까지의 초
+var bosses: Dictionary = {}
+var boss_rest_seconds: int = 0
 
 ## 로드 실패 사유. 비어 있으면 정상.
 var load_errors: PackedStringArray = PackedStringArray()
@@ -49,6 +52,9 @@ func reload() -> void:
 	evolutions = _read_section("evolutions.json", "evolutions")
 	spawns = _read_section("spawns.json", "spawns")
 	head_gear = _read_section("head_gear.json", "head_gear")
+	var boss_doc := _load_json("bosses.json")
+	bosses = _read_key(boss_doc, "bosses.json", "bosses")
+	boss_rest_seconds = int(boss_doc.get("restSeconds", 0))
 	data_loaded.emit()
 
 

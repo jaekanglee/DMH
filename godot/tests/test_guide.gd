@@ -93,6 +93,9 @@ func _test_full_walkthrough() -> void:
 	d._finish_win()
 	d.free()
 	_check(GameState.advance_guide() != "", "walk: defense win")
+	_check(_step_id() == "boss" and GameState.advance_guide() == "", "walk: first boss is next")
+	GameState.bosses["harbor"] = 1
+	_check(GameState.advance_guide() != "", "walk: any boss win counts")
 	_check(GameState.guide_step().is_empty() and GameState.advance_guide() == "", "walk: guide ends")
 
 
@@ -126,7 +129,7 @@ func _test_banner_in_world() -> void:
 	var w = WorldPacked.instantiate()
 	add_child(w)
 	var banner = w.find_children("GuideBanner", "", true, false)[0]
-	_check("할 일 1/7" in _labels(banner) and "동료" in _labels(banner), "banner: shows the current step")
+	_check("할 일 1/8" in _labels(banner) and "동료" in _labels(banner), "banner: shows the current step")
 	_catch(1)
 	w._show_dialog(["대화"])
 	banner._process(1.0)
@@ -140,7 +143,7 @@ func _test_banner_in_world() -> void:
 	banner._process(5.0)
 	_check("완료" in _labels(banner) and "100G" in _labels(banner), "banner: a step finished meanwhile is rewarded next")
 	banner._process(5.0)
-	_check("할 일 3/7" in _labels(banner), "banner: moves on to the next step")
+	_check("할 일 3/8" in _labels(banner), "banner: moves on to the next step")
 	GameState.guide["step"] = 99
 	banner._process(5.0)
 	banner._process(5.0)
@@ -157,7 +160,7 @@ func _test_banner_in_garden() -> void:
 	add_child(g)
 	g.set_process(false)
 	var banner = g.find_children("GuideBanner", "", true, false)[0]
-	_check("할 일 3/7" in _labels(banner), "garden: shows the step")
+	_check("할 일 3/8" in _labels(banner), "garden: shows the step")
 	g._open_station("wood")
 	g._toggle_worker(1)
 	banner._process(1.0)
