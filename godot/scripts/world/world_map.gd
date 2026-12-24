@@ -1,20 +1,31 @@
 extends RefCounted
-## 결정적 72×48 오버월드 타일맵 — index.html buildWorldMap() 이식.
+## 결정적 144×96 오버월드 타일맵 — 기존 72×48(index.html buildWorldMap 이식)을 4배 면적 확장.
 ##
-## 좌표·지형·마을·표지판·스폰 타일까지 원본과 타일 단위로 같게 생성한다.
 ## 타일 문자 범례(원본 동일):
 ##   . 기본 풀 · # 벽/울타리(이동 불가) · T 숲 경계(이동 불가) · w 물(이동 불가)
 ##   p 길 · g 풀밭(야생 조우) · f 숲(야생 조우) · s 고원(야생 조우)
 ##   H 집 · + 치유의 샘 · $ 상점 · A 감정소 · B 거점 코어 · ! 표지판
+##
+## 대륙 배치:
+##   · 금빛마을(gold)   남서 초원 (core 24,68)   · 물결항구(harbor) 남동 해안 (core 116,66)
+##   · 별빛고원(highland) 북쪽 고원 (core 72,20)  — 강·다리·깊은 숲·바위 고원으로 이어지는 넓은 도로망.
+## 모든 이동 가능 타일은 금빛마을 스폰에서 4방향 BFS로 도달 가능하도록(고립 0건) 생성 후 봉쇄한다.
 
-const MAP_W := 72
-const MAP_H := 48
+const MAP_W := 144
+const MAP_H := 96
 const TILE := 16
 
 const SOLID_TILES: Array[String] = ["T", "w", "H", "#", "!", "B", "A", "+", "$"]
 const ENCOUNTER_TILES: Array[String] = ["g", "f", "s"]
 
+## GameData가 없는 테스트/부트 초기 환경을 위한 기본 좌표 (towns.json과 동일).
+const DEFAULT_GOLD := {"core": [24, 68], "heal": [20, 65], "shop": [28, 65], "app": [24, 72], "spawn": [24, 69]}
+const DEFAULT_HARBOR := {"core": [116, 66], "heal": [112, 63], "shop": [120, 63], "app": [116, 70], "spawn": [116, 67]}
+const DEFAULT_HIGHLAND := {"core": [72, 20], "heal": [68, 17], "shop": [76, 17], "app": [72, 24], "spawn": [72, 21]}
+const DEFAULT_SPAWNS: Array[Vector2i] = [Vector2i(24, 69), Vector2i(116, 67), Vector2i(72, 21)]
+
 static var _cached_rows: Array[String] = []
+static var _cached_dist: Dictionary = {}
 
 
 ## JS Math.round()는 .5를 +∞ 방향으로 올린다(GDScript roundi는 0에서 멀어지는 방향).
@@ -86,7 +97,7 @@ static func _build_town(g: Array, tw: Dictionary, extra_houses: Array) -> void:
 
 
 static func build_rows() -> Array[String]:
-	## index.html buildWorldMap() 1:1 포팅. 반환: 48줄 × 72문자 문자열 배열.
+	## 144×96 대륙 월드맵 생성. 반환: 96줄 × 144문자 문자열 배열.
 	var g: Array = []
 	for y in range(MAP_H):
 		var row := PackedStringArray()
@@ -94,7 +105,7 @@ static func build_rows() -> Array[String]:
 		row.fill(".")
 		g.append(row)
 
-	# Thick border forest frame
+	# ---- 외곽 숲 프레임(이동 불가) ----
 	for y in range(MAP_H):
 		for x in range(MAP_W):
 			if x < 2 or y < 2 or x >= MAP_W - 2 or y >= MAP_H - 2:
@@ -102,71 +113,116 @@ static func build_rows() -> Array[String]:
 				row_b[x] = "T"
 				g[y] = row_b
 
-	# Coastal bay in SE + central winding river
-	_rect(g, 48, 41, 69, 45, "w")
-	_rect(g, 64, 36, 69, 45, "w")
-	for y in range(18, 46):
-		var rx: int = 35 + _js_round(sin(float(y) * 0.25) * 2.5)
+	# ---- 바이옴: 풀밭(g) · 깊은 숲(f) · 바위 고원(s) ----
+	# 서쪽 깊은 숲(솔빛 숲길) / 동쪽 깊은 숲(안개 숲길)
+	_rect(g, 8, 28, 44, 44, "f")
+	_rect(g, 96, 24, 134, 48, "f")
+	# 북쪽 별빛 고원 바위 지대
+	_rect(g, 56, 4, 90, 13, "s")
+	_rect(g, 46, 14, 58, 22, "s")
+	_rect(g, 86, 12, 98, 20, "s")
+	_rect(g, 64, 28, 80, 33, "s")
+	# 남서 초원 · 서쪽 풀밭
+	_rect(g, 6, 56, 16, 74, "g")
+	_rect(g, 34, 78, 58, 90, "g")
+	_rect(g, 40, 56, 60, 62, "g")
+	# 중부 · 남동 들판
+	_rect(g, 60, 50, 72, 54, "g")
+	_rect(g, 86, 56, 100, 62, "g")
+	_rect(g, 108, 52, 122, 58, "g")
+	_rect(g, 84, 76, 98, 86, "g")
+	_rect(g, 66, 78, 78, 84, "g")
+
+	# ---- 물: 남동 바다 · 중앙을 남류하는 강 · 고원 호수 · 마을 연못 ----
+	# 남동 바다(물결항구 남쪽 해안)
+	_rect(g, 101, 78, MAP_W - 3, MAP_H - 3, "w")
+	_rect(g, 126, 70, MAP_W - 3, MAP_H - 3, "w")
+	# 중앙 강(고원 남쪽 산기슭에서 남쪽 바다로 흘러드는 물길)
+	for y in range(36, 88):
+		var rx: int = 72 + _js_round(sin(float(y) * 0.15) * 7.0)
 		_rect(g, rx, y, rx + 2, y, "w")
-	# Alpine lakes near 별빛고원
-	_rect(g, 22, 4, 27, 8, "w")
-	_rect(g, 45, 5, 50, 9, "w")
-	# Small cozy pond near 금빛마을
-	_rect(g, 5, 39, 9, 42, "w")
+	for i in range(0, 6):
+		var yy: int = 88 + i
+		var rx2: int = 75 + i * 5
+		_rect(g, rx2, yy, rx2 + 2, yy, "w")
+	# 고원 호수 2곳
+	_rect(g, 56, 5, 62, 10, "w")
+	_rect(g, 84, 6, 90, 11, "w")
+	# 금빛마을 연못 · 숲속 호수
+	_rect(g, 8, 79, 13, 83, "w")
+	_rect(g, 14, 34, 18, 38, "w")
+	_rect(g, 122, 28, 128, 33, "w")
 
-	# Biome wild grass / hunting zones
-	_rect(g, 22, 27, 31, 32, "g")
-	_rect(g, 23, 37, 32, 42, "g")
-	_rect(g, 5, 22, 16, 26, "g")
-	_rect(g, 41, 25, 49, 31, "g")
-	_rect(g, 41, 36, 47, 42, "g")
-	_rect(g, 5, 10, 20, 21, "f")
-	_scatter(g, 3, 9, 21, 22, "T", 0.16, 11.0)
-	_rect(g, 51, 12, 66, 24, "f")
-	_scatter(g, 50, 11, 68, 25, "T", 0.16, 29.0)
-	_rect(g, 23, 12, 30, 17, "s")
-	_rect(g, 42, 12, 49, 17, "s")
-	_rect(g, 28, 3, 44, 6, "s")
+	# ---- 길가 숲 군락(기본 풀 위에만 흩뿌림) ----
+	_scatter(g, 6, 26, 46, 46, "T", 0.16, 11.0)
+	_scatter(g, 94, 22, 136, 50, "T", 0.16, 29.0)
+	_scatter(g, 30, 46, 62, 53, "T", 0.20, 41.0)
+	_scatter(g, 82, 46, 114, 53, "T", 0.20, 53.0)
+	_scatter(g, 42, 64, 62, 76, "T", 0.20, 67.0)
+	_scatter(g, 86, 64, 104, 76, "T", 0.18, 79.0)
+	_scatter(g, 6, 46, 22, 54, "T", 0.20, 89.0)
+	_scatter(g, 104, 50, 136, 60, "T", 0.16, 97.0)
+	_scatter(g, 6, 84, 32, 92, "T", 0.20, 103.0)
 
-	# Scenic scattered tree clusters along routes
-	_scatter(g, 21, 23, 33, 26, "T", 0.22, 41.0)
-	_scatter(g, 39, 22, 50, 24, "T", 0.22, 53.0)
-	_scatter(g, 12, 39, 22, 44, "T", 0.24, 67.0)
-	_scatter(g, 24, 43, 46, 45, "T", 0.20, 79.0)
+	# ---- 넓은 도로망(강은 다리로 건넌다) ----
+	# 남부 간선: 금빛마을 ↔ 물결항구 (강 다리)
+	_path_line(g, 24, 68, 48, 68, 2)
+	_path_line(g, 48, 68, 56, 72, 2)
+	_path_line(g, 56, 72, 84, 72, 2)
+	_path_line(g, 84, 72, 100, 68, 2)
+	_path_line(g, 100, 68, 116, 68, 2)
+	# 서북 간선: 금빛마을 ↔ 별빛고원 (강 다리 · 숲길)
+	_path_line(g, 24, 68, 24, 56, 2)
+	_path_line(g, 24, 56, 36, 46, 2)
+	_path_line(g, 36, 46, 58, 46, 2)
+	_path_line(g, 58, 46, 80, 46, 2)
+	_path_line(g, 80, 46, 86, 38, 2)
+	_path_line(g, 86, 38, 78, 28, 2)
+	_path_line(g, 78, 28, 72, 24, 2)
+	# 동북 간선: 물결항구 ↔ 별빛고원 (안개 숲 관통)
+	_path_line(g, 116, 68, 116, 44, 2)
+	_path_line(g, 116, 44, 104, 34, 2)
+	_path_line(g, 104, 34, 90, 34, 2)
+	_path_line(g, 90, 34, 80, 28, 2)
+	_path_line(g, 80, 28, 74, 24, 2)
+	# 순환로 · 갈림길
+	_path_line(g, 48, 68, 48, 56, 2)
+	_path_line(g, 48, 56, 36, 46, 2)
+	_path_line(g, 36, 46, 18, 46, 2)     # 서쪽 숲길 갈림길
+	_path_line(g, 24, 56, 12, 56, 2)     # 서쪽 초원 갈림길
+	_path_line(g, 58, 46, 58, 34, 2)     # 북서 숲길 갈림길
+	_path_line(g, 58, 34, 48, 30, 2)
+	_path_line(g, 66, 20, 54, 20, 2)     # 고원 전망대 길
+	_path_line(g, 78, 20, 90, 20, 2)
+	_path_line(g, 100, 68, 100, 56, 2)   # 동쪽 들판 순환로
+	_path_line(g, 100, 56, 116, 56, 2)
+	_path_line(g, 56, 72, 56, 86, 2)     # 남부 초원 갈림길
+	_path_line(g, 56, 86, 40, 86, 2)
 
-	# Wide winding roads & bridges connecting all 3 towns
-	_path_line(g, 14, 33, 27, 33, 2)
-	_path_line(g, 27, 33, 33, 33, 2)
-	_path_line(g, 33, 33, 41, 33, 2)
-	_path_line(g, 41, 33, 57, 33, 2)
-	_path_line(g, 19, 34, 19, 41, 2)
-	_path_line(g, 19, 41, 45, 41, 2)
-	_path_line(g, 45, 41, 45, 34, 2)
-	_path_line(g, 14, 32, 14, 20, 2)
-	_path_line(g, 14, 20, 23, 15, 2)
-	_path_line(g, 23, 15, 36, 10, 2)
-	_path_line(g, 57, 32, 57, 20, 2)
-	_path_line(g, 57, 20, 48, 15, 2)
-	_path_line(g, 48, 15, 36, 10, 2)
-
-	# Carve clean town plazas
+	# ---- 마을 광장 조성 ----
 	var data = _get_data()
-	var gold_tw: Dictionary = data.get_town("gold") if data != null else {"core": [14, 33], "heal": [10, 30], "shop": [18, 30], "app": [14, 37], "spawn": [14, 34]}
-	var harbor_tw: Dictionary = data.get_town("harbor") if data != null else {"core": [57, 33], "heal": [53, 30], "shop": [61, 30], "app": [57, 37], "spawn": [57, 34]}
-	var highland_tw: Dictionary = data.get_town("highland") if data != null else {"core": [36, 10], "heal": [32, 8], "shop": [40, 8], "app": [36, 13], "spawn": [36, 11]}
-	_build_town(g, gold_tw, [[9, 35], [19, 35], [14, 28]])
-	_build_town(g, harbor_tw, [[52, 35], [62, 35], [57, 28]])
-	_build_town(g, highland_tw, [[31, 12], [41, 12], [36, 6]])
+	var gold_tw: Dictionary = data.get_town("gold") if data != null else DEFAULT_GOLD
+	var harbor_tw: Dictionary = data.get_town("harbor") if data != null else DEFAULT_HARBOR
+	var highland_tw: Dictionary = data.get_town("highland") if data != null else DEFAULT_HIGHLAND
+	if gold_tw.is_empty():
+		gold_tw = DEFAULT_GOLD
+	if harbor_tw.is_empty():
+		harbor_tw = DEFAULT_HARBOR
+	if highland_tw.is_empty():
+		highland_tw = DEFAULT_HIGHLAND
+	_build_town(g, gold_tw, [[19, 70], [29, 70], [24, 63]])
+	_build_town(g, harbor_tw, [[111, 68], [121, 68], [116, 61]])
+	_build_town(g, highland_tw, [[67, 22], [77, 22], [72, 15]])
 
-	# Route signposts (g[y][x] = '!')
-	for sp in [[21, 32], [49, 32], [13, 25], [58, 25], [36, 14]]:
+	# ---- 길 안내 표지판(2칸 폭 도로의 한 줄만 막아 통행은 유지) ----
+	for sp in [[38, 68], [60, 72], [46, 46], [66, 46], [116, 50], [98, 34], [16, 56], [56, 80], [106, 56]]:
 		var sx := int(sp[0])
 		var sy := int(sp[1])
 		var row_s: PackedStringArray = g[sy]
 		row_s[sx] = "!"
 		g[sy] = row_s
 
-	# Make sure spawn points are always walkable paths
+	# ---- 스폰 지점은 항상 이동 가능한 길 ----
 	for tw in [gold_tw, harbor_tw, highland_tw]:
 		var spawn: Array = tw.get("spawn", [0, 0])
 		var spx := int(spawn[0])
@@ -176,10 +232,52 @@ static func build_rows() -> Array[String]:
 			row_p[spx] = "p"
 			g[spy] = row_p
 
+	# ---- 도달 불가능한 이동 타일은 숲(T)으로 봉쇄 — 고립 구역 0건 보장 ----
+	var gold_spawn: Array = gold_tw.get("spawn", [24, 69])
+	_seal_unreachable(g, Vector2i(int(gold_spawn[0]), int(gold_spawn[1])))
+
 	var rows: Array[String] = []
 	for y in range(MAP_H):
 		rows.append("".join(g[y]))
 	return rows
+
+
+static func _seal_unreachable(g: Array, start: Vector2i) -> void:
+	var seen := {}
+	if start.x < 0 or start.y < 0 or start.x >= MAP_W or start.y >= MAP_H:
+		return
+	var start_key: int = start.y * MAP_W + start.x
+	seen[start_key] = true
+	var queue: Array[int] = [start_key]
+	var head := 0
+	while head < queue.size():
+		var key: int = queue[head]
+		head += 1
+		@warning_ignore("integer_division")
+		var cy: int = key / MAP_W
+		var cx: int = key % MAP_W
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx: int = cx + d.x
+			var ny: int = cy + d.y
+			if nx < 0 or ny < 0 or nx >= MAP_W or ny >= MAP_H:
+				continue
+			var nk: int = ny * MAP_W + nx
+			if seen.has(nk):
+				continue
+			var ch: String = g[ny][nx]
+			if SOLID_TILES.has(ch):
+				continue
+			seen[nk] = true
+			queue.append(nk)
+	for y in range(MAP_H):
+		var row: PackedStringArray = g[y]
+		for x in range(MAP_W):
+			var ch2: String = row[x]
+			if SOLID_TILES.has(ch2):
+				continue
+			if not seen.has(y * MAP_W + x):
+				row[x] = "T"
+		g[y] = row
 
 
 static func _get_data() -> Variant:
@@ -206,23 +304,130 @@ static func is_solid(t: String) -> bool:
 	return SOLID_TILES.has(t)
 
 
+static func is_walkable_tile(t: String) -> bool:
+	return not SOLID_TILES.has(t)
+
+
 static func is_encounter_tile(t: String) -> bool:
 	return ENCOUNTER_TILES.has(t)
 
 
+static func tile_key(tx: int, ty: int) -> int:
+	return ty * MAP_W + tx
+
+
+static func bfs_distances(rows_data: Array[String], start: Vector2i) -> Dictionary:
+	## start에서 4방향 BFS — 도달 가능한 모든 이동 타일의 스텝 수. key = ty * MAP_W + tx.
+	var dist := {}
+	if start.x < 0 or start.y < 0 or start.x >= MAP_W or start.y >= MAP_H:
+		return dist
+	if SOLID_TILES.has(rows_data[start.y].substr(start.x, 1)):
+		return dist
+	var start_key: int = start.y * MAP_W + start.x
+	dist[start_key] = 0
+	var queue: Array[int] = [start_key]
+	var head := 0
+	while head < queue.size():
+		var key: int = queue[head]
+		head += 1
+		@warning_ignore("integer_division")
+		var cy: int = key / MAP_W
+		var cx: int = key % MAP_W
+		var nd: int = int(dist[key]) + 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx: int = cx + d.x
+			var ny: int = cy + d.y
+			if nx < 0 or ny < 0 or nx >= MAP_W or ny >= MAP_H:
+				continue
+			var nk: int = ny * MAP_W + nx
+			if dist.has(nk):
+				continue
+			if SOLID_TILES.has(rows_data[ny].substr(nx, 1)):
+				continue
+			dist[nk] = nd
+			queue.append(nk)
+	return dist
+
+
+static func gold_bfs() -> Dictionary:
+	## 금빛마을 스폰 기준 BFS 거리 캐시(테스트·검증용).
+	if _cached_dist.is_empty():
+		var data = _get_data()
+		var spawn := Vector2i(24, 69)
+		if data != null:
+			var tw: Dictionary = data.get_town("gold")
+			var sp: Array = tw.get("spawn", [24, 69])
+			if sp.size() >= 2:
+				spawn = Vector2i(int(sp[0]), int(sp[1]))
+		_cached_dist = bfs_distances(rows(), spawn)
+	return _cached_dist
+
+
+static func town_spawns() -> Array[Vector2i]:
+	var spawns: Array[Vector2i] = []
+	var data = _get_data()
+	if data != null:
+		for town_id in data.towns:
+			var tw: Dictionary = data.towns[town_id]
+			var sp: Array = tw.get("spawn", [])
+			if sp.size() >= 2:
+				spawns.append(Vector2i(int(sp[0]), int(sp[1])))
+	if spawns.is_empty():
+		spawns = DEFAULT_SPAWNS.duplicate()
+	return spawns
+
+
+static func sanitize_spawn(rows_data: Array[String], tx: int, ty: int) -> Vector2i:
+	## 구 맵(72×48) 좌표 · 벽/물 위 · 고립 타일 좌표를 안전한 도로/스폰 타일로 보정한다.
+	## 이미 이동 가능하고 마을 도로망에서 도달 가능하면 그대로 둔다.
+	var spawns := town_spawns()
+	if spawns.is_empty():
+		return Vector2i(tx, ty)
+	var nearest := spawns[0]
+	var best_d := 1 << 30
+	for sp in spawns:
+		var d := absi(sp.x - tx) + absi(sp.y - ty)
+		if d < best_d:
+			best_d = d
+			nearest = sp
+	var dist := bfs_distances(rows_data, nearest)
+	if is_walkable_tile(tile_at(rows_data, tx, ty)) and dist.has(tile_key(tx, ty)):
+		return Vector2i(tx, ty)
+	# 도달 불가/고체 → 가장 가까운「도로(p)」도달 타일, 없으면 가장 가까운 도달 타일.
+	var best := nearest
+	var best_road := false
+	var best_man := 1 << 30
+	for key in dist:
+		@warning_ignore("integer_division")
+		var ky: int = key / MAP_W
+		var kx: int = key % MAP_W
+		var man := absi(kx - tx) + absi(ky - ty)
+		var is_road: bool = rows_data[ky].substr(kx, 1) == "p"
+		if best_road and not is_road:
+			continue
+		if is_road and not best_road:
+			best = Vector2i(kx, ky)
+			best_road = true
+			best_man = man
+		elif man < best_man or (man == best_man and (ky < best.y or (ky == best.y and kx < best.x))):
+			best = Vector2i(kx, ky)
+			best_man = man
+	return best
+
+
 static func zone_info(tx: int, ty: int) -> Dictionary:
-	## index.html zoneInfo() 그대로 — 구역명과 토스트 부제.
-	if tx >= 28 and tx <= 44 and ty <= 17:
+	## 구역명과 토스트 부제 — 144×96 대륙 좌표 기준.
+	if tx >= 58 and tx <= 86 and ty <= 30:
 		return {"name": "별빛고원", "subtitle": "별빛이 내리는 고원 지대"}
-	if ty <= 16:
+	if ty <= 30:
 		return {"name": "별빛 산악로", "subtitle": "구역 진입 · 야생 도트몬 출몰"}
-	if tx <= 23 and ty >= 9 and ty <= 24:
+	if tx <= 46 and ty >= 27 and ty <= 52:
 		return {"name": "솔빛 숲길", "subtitle": "구역 진입 · 야생 도트몬 출몰"}
-	if tx >= 48 and ty >= 9 and ty <= 25:
+	if tx >= 94 and ty >= 20 and ty <= 52:
 		return {"name": "안개 숲길", "subtitle": "구역 진입 · 야생 도트몬 출몰"}
-	if tx <= 22 and ty >= 26:
+	if tx <= 50 and ty >= 56:
 		return {"name": "금빛마을", "subtitle": "별빛이 내리는 첫 마을"}
-	if tx >= 49 and ty >= 26:
+	if tx >= 98 and ty >= 54:
 		return {"name": "물결항구", "subtitle": "바닷바람이 부는 항구 마을"}
 	return {"name": "바람 들판길", "subtitle": "구역 진입 · 야생 도트몬 출몰"}
 

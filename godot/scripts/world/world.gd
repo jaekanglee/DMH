@@ -1,6 +1,7 @@
 extends Node2D
 ## 월드 코어 — index.html 오버월드 탐험 이식.
-##   · 결정적 72×48 타일맵(WorldMap) 렌더링(카메라 가시 범위 컬링)
+##   · 결정적 144×96 타일맵(WorldMap, 기존 72×48의 4배 면적) 렌더링(카메라 가시 범위 컬링)
+##   · 코드 기반 걷기 모션(바운스·기울기·스쿼시/스트레치·발밑 흙먼지) — world_player.gd
 ##   · WASD/방향키 + 터치 조이스틱 360° 이동, 충돌 슬라이딩(±0.28 타일 4점 판정)
 ##   · 18걸음마다 선두 신뢰도 +1, 구역 전환 토스트, 마을 발견(코어 근처/구역 진입)
 ##   · 건물 상호작용(A/Enter): 치유의 샘(+) · 상점($) · 감정소(A) · 거점 코어(B) · 표지판(!)
@@ -89,6 +90,11 @@ var _leaving := false
 
 func _ready() -> void:
 	_rows = WorldMap.rows()
+	# 세이브 호환: 구 맵(72×48) 좌표·벽/물 위·고립 타일 좌표는 안전한 도로/스폰 타일로 보정한다.
+	var safe_tile: Vector2i = WorldMap.sanitize_spawn(_rows, GameState.tx, GameState.ty)
+	if safe_tile.x != GameState.tx or safe_tile.y != GameState.ty:
+		GameState.tx = safe_tile.x
+		GameState.ty = safe_tile.y
 	_free_pos = Vector2(float(GameState.tx), float(GameState.ty))
 	_dir = str(GameState.dir)
 	if _dir == "":
@@ -163,12 +169,10 @@ func _process(delta: float) -> void:
 	else:
 		_moving = false
 
-	# 플레이어 표시 (이동 중 bob: index animTick×0.28 → 시간×16.8)
-	var bob := 0.0
-	if _moving:
-		bob = absf(sin(_anim_t * 16.8)) * 2.4
+	# 플레이어 표시 — 코드 기반 걷기 모션(바운스 · 기울기 · 스쿼시/스트레치 · 발밑 흙먼지)
 	_player.position = _free_pos * TILE_SIZE
-	_player.update_visual(_dir, bob)
+	var ground_tile := WorldMap.tile_at(_rows, GameState.tx, GameState.ty)
+	_player.update_motion(delta, _dir, _moving, ground_tile)
 
 	# 부드러운 카메라 추적 + 0.5px 스냅(픽셀 아트 떨림 방지)
 	var target := _camera_target()
