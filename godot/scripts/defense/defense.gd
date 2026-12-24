@@ -1,12 +1,12 @@
 extends Control
 ## 실시간 탑다운 타운 디펜스 — index.html startDefense · spawnRaider · stepDefense 이식.
 ##
-## · 코어 HP 120 · 코어 주위 링 6자리에 파티 앞 최대 6마리 자동 배치
-## · 웨이브 7 + 보유 거점 수×2 (즉시 2마리, 이후 1.05~1.75초 간격)
-## · 적: maxHp = round(55 + lv×16) · 속도 12~16 · 코어 10m 이내 도달 시 코어 피해 8 + lv×2 후 소멸
+## · 코어 HP 120 · 코어 주위 링 6자리에 파티 앞에서부터 기절하지 않은 최대 6마리 자동 배치
+## · 웨이브 12 + 보유 거점 수×2 (즉시 2마리, 이후 1.05~1.75초 간격)
+## · 적: maxHp = round(90 + lv×45) · 속도 12~16 · 코어 10m 이내 도달 시 코어 피해 8 + lv×2 후 소멸
 ## · 4방향(상·하·좌·우) 외곽 등장 + 붉게 점멸하는 쉐브론 경고
 ## · 수비 자동 시전: 초 단위 쿨타임 = 스킬 cd × 0.72 · 적 2마리 이상이면 42% 확률로 범위 스킬
-## · 지휘 스킬: 반경 78 · 범위 안의 모든 습격 적 HP -24 (범위 안에 적이 0마리면 사용 횟수·쿨타임 소비 없이 안내만) · 1x/2x 배속
+## · 지휘 스킬: 반경 78 · 범위 안의 모든 습격 적 HP -24 (범위 안에 적이 0마리면 사용 횟수·쿨타임 소비 없이 안내만) · 쿨타임 8초 · 1x/2x 배속
 ## · 평가(0~100): HP 35 + 최소 침범 거리 25 + 시간 20 + 스킬 절제 20 → S/A/B/C
 ## · 보상: 골드 · 파티 EXP +24/신뢰도 +2 · 등급별 확률 하네스 드롭(미드롭 +40G) · 수호 도트몬 합류(파티 6마리↑ +80G)
 ## 결과는 defense_finished(result)로 Main에 알린다.
@@ -25,12 +25,15 @@ const CORE_HIT_RADIUS := 10.0
 const FIELD_SCALE := 1.9
 const RING_POS := [[56.0, 56.0], [104.0, 56.0], [56.0, 88.0], [104.0, 88.0], [80.0, 44.0], [80.0, 98.0]]
 const MAX_DEFENDERS := 6
-const WAVE_BASE := 7
+const WAVE_BASE := 12
 const WAVE_PER_BASE := 2
+const RAIDER_HP_BASE := 90.0
+const RAIDER_HP_PER_LEVEL := 45.0
 const DEFENDER_CD_SCALE := 0.72
 const AOE_CHANCE := 0.42
 const COMMAND_RADIUS := 78.0
 const COMMAND_DAMAGE := 24.0
+const COMMAND_COOLDOWN := 8.0
 const INITIAL_SPAWN_TIMER := 0.4
 const COMMAND_EMPTY_NOTICE := "범위 안에 습격 적이 없어요!"
 const NOTICE_SECONDS := 1.6
@@ -56,6 +59,7 @@ var finished: bool = false
 var elapsed: float = 0.0
 var min_dist: float = 90.0
 var skill_uses: int = 0
+var command_cd: float = 0.0
 
 var _anim_t: float = 0.0
 var _field = null
@@ -66,6 +70,11 @@ var _info_label: Label = null
 var _notice_label: Label = null
 var _notice_t: float = 0.0
 var _speed_btn: Button = null
+var _command_btn: Button = null
+
+
+static func wave_count(base_count: int) -> int:
+	return WAVE_BASE + base_count * WAVE_PER_BASE
 
 
 func _ready() -> void:
@@ -157,11 +166,11 @@ func _build_hud() -> void:
 	_info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_panel.add_child(_info_label)
 
-	var command_btn := UiKit.make_button("지휘 스킬", true)
-	command_btn.add_theme_font_size_override("font_size", 10)
-	command_btn.custom_minimum_size = Vector2(78, 26)
-	command_btn.pressed.connect(_use_command_skill)
-	bottom.add_child(command_btn)
+	_command_btn = UiKit.make_button("지휘 스킬", true)
+	_command_btn.add_theme_font_size_override("font_size", 10)
+	_command_btn.custom_minimum_size = Vector2(78, 26)
+	_command_btn.pressed.connect(_use_command_skill)
+	bottom.add_child(_command_btn)
 
 	_speed_btn = UiKit.make_button("1x")
 	_speed_btn.add_theme_font_size_override("font_size", 10)
@@ -183,9 +192,12 @@ func _make_chip(parent: HBoxContainer, bg: Color, border: Color, text_col: Color
 
 func _start_defense() -> void:
 	## index.html startDefense(): 수비 6자리 배치 + 웨이브 수 + 즉시 2마리 선스폰.
-	var count := mini(MAX_DEFENDERS, GameState.party.size())
-	for i in range(count):
-		var m: Dictionary = GameState.party[i]
+	for m in GameState.party:
+		var i := defenders.size()
+		if i >= MAX_DEFENDERS:
+			break
+		if int(m.get("hp", 0)) <= 0:
+			continue
 		BattleRules.normalize_mon(m)
 		var pos: Array = RING_POS[i]
 		var d := {
@@ -206,7 +218,7 @@ func _start_defense() -> void:
 		d["view"] = v
 		defenders.append(d)
 
-	wave_total = WAVE_BASE + GameState.claimed_base_count() * WAVE_PER_BASE
+	wave_total = wave_count(GameState.claimed_base_count())
 	to_spawn = wave_total
 	spawned = 0
 	killed = 0
@@ -244,7 +256,7 @@ func _spawn_raider() -> void:
 	else:
 		x = 178.0
 		y = CORE_Y + float(BattleRules.rand_int(-24, 24))
-	var max_hp := int(round(55.0 + float(lv) * 16.0))
+	var max_hp := int(round(RAIDER_HP_BASE + float(lv) * RAIDER_HP_PER_LEVEL))
 	var sp: Dictionary = GameData.get_species(sp_id)
 	var el := str(sp.get("el", "neutral"))
 	## 디펜스 적도 레벨 기준으로 해금된 스킬을 보유한다(빈 슬롯 자동 장착 포함).
@@ -303,6 +315,7 @@ func _process(delta: float) -> void:
 
 	# 경과 시간 · 적 이동 · 코어 피해
 	elapsed += dt
+	command_cd = maxf(0.0, command_cd - dt)
 	for i in range(enemies.size() - 1, -1, -1):
 		var e: Dictionary = enemies[i]
 		if float(e["hitFlash"]) > 0.0:
@@ -446,13 +459,14 @@ func _use_command_skill() -> void:
 	## 지휘 스킬: 반경 78 안에 습격 적이 1마리 이상 있을 때만 발동 · 해당 적 모두 HP -24 · 사용 횟수 기록.
 	## (MIGRATION_SPEC §3.3: 반경 78 안의 모든 습격 적 -24)
 	## 범위 안에 적이 0마리면 사용 횟수(절제 점수)·쿨타임을 소비하지 않고 안내만 띄운다.
-	if finished:
+	if finished or command_cd > 0.0:
 		return
 	var in_range := _command_targets()
 	if in_range.is_empty():
 		_show_notice(COMMAND_EMPTY_NOTICE)
 		return
 	skill_uses += 1
+	command_cd = COMMAND_COOLDOWN
 	_show_notice("")
 	effects.append({"type": "aoe", "x": CORE_X, "y": CORE_Y, "r": COMMAND_RADIUS, "col": Color("#ffd447"), "t": 0.35})
 	for e in in_range:
@@ -475,6 +489,9 @@ func _update_hud_numbers() -> void:
 		_chip_wave.text = "%s 방어 · %d/%d" % [str(town.get("name", town_id)), killed, wave_total]
 	if _chip_core != null:
 		_chip_core.text = "코어 %d/%d" % [maxi(0, int(round(core_hp))), int(core_max)]
+	if _command_btn != null:
+		_command_btn.disabled = command_cd > 0.0
+		_command_btn.text = "지휘 %d초" % ceili(command_cd) if command_cd > 0.0 else "지휘 스킬"
 	if _chip_skill != null:
 		_chip_skill.text = "스킬 %d회" % skill_uses
 	if _info_label != null:
