@@ -273,8 +273,8 @@ func _test_ult_hurts_but_does_not_wipe() -> void:
 
 
 func _test_pack_size_for_small_party() -> void:
-	## 생존 파티 + 1마리까지만 등장: 혼자면 최대 2, 4마리 이상이면 기존대로 최대 5.
-	for c in [[[1], 2], [[1, 4, 6, 7], 5]]:
+	## 생존 파티 + 1마리까지만 등장: 혼자면 1마리, 4마리 이상이면 기존대로 최대 5.
+	for c in [[[1], 1], [[1, 4], 3], [[1, 4, 6, 7], 5]]:
 		_party(c[0], 5)
 		var biggest := 0
 		for i in range(60):

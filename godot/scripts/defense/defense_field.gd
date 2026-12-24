@@ -41,15 +41,23 @@ func _draw_dotted_circle(center: Vector2, radius: float, col: Color, width: floa
 		draw_arc(center, radius, a0, a1, 3, col, width, true)
 
 
+func ground_rect() -> Rect2:
+	## 화면을 모두 덮는 땅 영역(논리 좌표, 타일 16 단위). 폴드·태블릿처럼 세로가 긴 화면도 채운다.
+	var view := get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+	var from := (view.position / 16.0).floor() * 16.0
+	return Rect2(from, ((view.end - from) / 16.0).ceil() * 16.0)
+
+
 func _draw() -> void:
-	# 1) 풀 타일 전면 (넓은 화면에서도 필드가 덮이도록 넉넉히: 논리 -160..360 × -40..200)
+	var ground := ground_rect()
+	# 1) 풀 타일 전면
 	var grass: Texture2D = tex.get("tile_grass")
 	if grass != null:
-		for gy in range(-40, 202, 16):
-			for gx in range(-160, 362, 16):
+		for gy in range(int(ground.position.y), int(ground.end.y), 16):
+			for gx in range(int(ground.position.x), int(ground.end.x), 16):
 				draw_texture_rect(grass, Rect2(float(gx), float(gy), 16.0, 16.0), false)
 	# 2) 전술 모드 어두운 비네트
-	draw_rect(Rect2(-320.0, -220.0, 800.0, 580.0), Color(10.0 / 255.0, 20.0 / 255.0, 18.0 / 255.0, 0.22), true)
+	draw_rect(ground, Color(10.0 / 255.0, 20.0 / 255.0, 18.0 / 255.0, 0.22), true)
 	# 3) 십자 흙길 (세로 x=68 w=24 / 가로 y=58 h=22)
 	var path_tex: Texture2D = tex.get("tile_path")
 	if path_tex != null:

@@ -233,7 +233,7 @@ func _test_workers_skip_battle() -> void:
 		add_child(b2)
 		biggest = maxi(biggest, b2.enemies.size())
 		b2.free()
-	_eq(biggest, 2, "battle: pack size counts only available fighters")
+	_eq(biggest, 1, "battle: pack size counts only available fighters")
 
 
 func _test_workers_skip_defense() -> void:

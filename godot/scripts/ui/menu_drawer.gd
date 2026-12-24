@@ -303,7 +303,7 @@ func _on_save_pressed() -> void:
 	## (호스트가 sfx·오버레이 닫기 등 후속 처리를 원하면 save_requested()를 구독하면 된다.)
 	var ok: bool = GameState.save_game()
 	if ok:
-		_flash_feedback("저장 완료! (%s)" % GameState.SAVE_PATH, true)
+		_flash_feedback("저장 완료!", true)
 	else:
 		_flash_feedback("저장에 실패했어요.", false)
 	save_requested.emit()
