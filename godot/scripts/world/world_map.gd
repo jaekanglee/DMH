@@ -420,16 +420,16 @@ static func zone_info(tx: int, ty: int) -> Dictionary:
 	if tx >= 58 and tx <= 86 and ty <= 30:
 		return {"name": "별빛고원", "subtitle": "별빛이 내리는 고원 지대"}
 	if ty <= 30:
-		return {"name": "별빛 산악로", "subtitle": "구역 진입 · 야생 도트몬 출몰"}
+		return {"name": "별빛 산악로", "subtitle": "구역 진입"}
 	if tx <= 46 and ty >= 27 and ty <= 52:
-		return {"name": "솔빛 숲길", "subtitle": "구역 진입 · 야생 도트몬 출몰"}
+		return {"name": "솔빛 숲길", "subtitle": "구역 진입"}
 	if tx >= 94 and ty >= 20 and ty <= 52:
-		return {"name": "안개 숲길", "subtitle": "구역 진입 · 야생 도트몬 출몰"}
+		return {"name": "안개 숲길", "subtitle": "구역 진입"}
 	if tx <= 50 and ty >= 56:
 		return {"name": "금빛마을", "subtitle": "별빛이 내리는 첫 마을"}
 	if tx >= 98 and ty >= 54:
 		return {"name": "물결항구", "subtitle": "바닷바람이 부는 항구 마을"}
-	return {"name": "바람 들판길", "subtitle": "구역 진입 · 야생 도트몬 출몰"}
+	return {"name": "바람 들판길", "subtitle": "구역 진입"}
 
 
 static func town_at_core(tx: int, ty: int) -> String:

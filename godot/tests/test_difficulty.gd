@@ -5,6 +5,7 @@ extends Node
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const BattleScene := preload("res://scenes/battle/Battle.tscn")
 const DefenseScene := preload("res://scenes/defense/Defense.tscn")
+const DefenseScript := preload("res://scripts/defense/defense.gd")
 const WorldPacked := preload("res://scenes/world/World.tscn")
 const WorldScript := preload("res://scripts/world/world.gd")
 const SAVE_PATH := "user://save.json"
@@ -18,6 +19,10 @@ func _ready() -> void:
 	var save_text := FileAccess.get_file_as_string(SAVE_PATH) if had_save else ""
 	_test_fainted_defenders_excluded()
 	_test_raiders_tougher()
+	_test_raider_hp_curve()
+	_test_defense_rewards_follow_town_level()
+	_test_zone_levels_climb()
+	_test_zone_toast_shows_level()
 	_test_command_cooldown()
 	_test_all_fainted_cannot_enter()
 	_test_enemy_uses_aoe_then_cooldown()
@@ -73,6 +78,53 @@ func _test_raiders_tougher() -> void:
 	var e: Dictionary = d.enemies[0]
 	_check(int(e["maxHp"]) > 55 + int(e["level"]) * 16, "defense: raider HP above the old formula (got %d)" % int(e["maxHp"]))
 	d.free()
+
+
+func _test_raider_hp_curve() -> void:
+	_check(DefenseScript.raider_hp(3) == 285, "defense: first town raiders keep their hp")
+	_check(DefenseScript.raider_hp(5) == 415, "defense: hp at the bend")
+	_check(DefenseScript.raider_hp(14) == 595, "defense: hp grows slowly after Lv.5")
+
+
+func _test_defense_rewards_follow_town_level() -> void:
+	## 첫 마을은 이전과 같고(경험치 24, 침입자당 18G), 센 마을일수록 많이 준다.
+	_check(is_equal_approx(DefenseScript.raid_gold(14, 3.0), 150.0 + 14.0 * 18.0), "defense: first town gold unchanged")
+	_check(DefenseScript.raid_gold(14, 14.0) > DefenseScript.raid_gold(14, 8.5), "defense: gold follows town level")
+	var gained: Array[int] = []
+	for tid in ["gold", "harbor", "highland"]:
+		_party([1], 20)
+		var d = DefenseScene.instantiate()
+		d.town_id = tid
+		add_child(d)
+		d.set_process(false)
+		d._finish_win()
+		gained.append(int(GameState.party[0]["exp"]))
+		d.free()
+	_check(gained == [24, 68, 112], "defense: exp follows town level (got %s)" % [gained])
+
+
+func _test_zone_levels_climb() -> void:
+	var prev := 0
+	for zone in ["금빛마을", "바람 들판길", "솔빛 숲길", "물결항구", "안개 숲길", "별빛 산악로", "별빛고원"]:
+		var t: Dictionary = GameData.spawns[zone]
+		_check(int(t["min"]) > prev, "zones: %s is harder than the previous zone" % zone)
+		prev = int(t["min"])
+	_check(int(GameData.spawns["별빛고원"]["max"]) == 16, "zones: highland reaches Lv.16")
+	for tid in ["gold", "harbor", "highland"]:
+		var town: Dictionary = GameData.get_town(tid)
+		var table: Dictionary = GameData.spawns[town["name"]]
+		_check(town["waveLv"] == [table["min"], table["max"]], "zones: %s raid level matches its wilds" % tid)
+
+
+func _test_zone_toast_shows_level() -> void:
+	_party([1], 5)
+	WorldScript.reset_world_session()
+	var w = WorldPacked.instantiate()
+	add_child(w)
+	w._last_zone = ""
+	w._update_zone(false)
+	_check("야생 Lv.2~4" in w._hud._toast_subtitle_label.text, "zones: toast shows wild levels (got %s)" % w._hud._toast_subtitle_label.text)
+	w.free()
 
 
 func _test_command_cooldown() -> void:
