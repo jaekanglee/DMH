@@ -41,6 +41,8 @@ var discovered: Dictionary = {"gold": true}
 var harness_bag: Array[Dictionary] = []
 ## 보스 id → 마지막으로 이긴 유닉스 초
 var bosses: Dictionary = {}
+## 보스 id → 이긴 횟수. 이길수록 다음 도전이 강해지고 보상도 좋아진다.
+var boss_wins: Dictionary = {}
 var garden: Dictionary = {}
 ## 첫 할 일 안내 진행: {"step": 단계 번호, "crafted"·"defended": 해낸 일}
 var guide: Dictionary = GuideRules.new_guide()
@@ -59,6 +61,7 @@ func new_game() -> void:
 	dex = {"seen": {}, "caught": {}}
 	bases = {}
 	bosses = {}
+	boss_wins = {}
 	discovered = {"gold": true}
 	harness_bag.clear()
 	garden = GardenRules.new_garden()
@@ -214,6 +217,23 @@ func boss_rest_left(boss_id: String, now: int = -1) -> int:
 		return 0
 	var elapsed := _now(now) - int(bosses[boss_id])
 	return clampi(GameData.boss_rest_seconds - elapsed, 0, GameData.boss_rest_seconds)
+
+
+func boss_now(boss_id: String) -> Dictionary:
+	## 이긴 횟수만큼 강해진 지금의 보스 정보. 만렙에 닿으면 더 강해지지 않는다.
+	var boss: Dictionary = GameData.bosses[boss_id].duplicate()
+	var rule: Dictionary = GameData.boss_rematch
+	var room := BattleRules.MAX_LEVEL - int(boss["level"])
+	var wins := int(boss_wins.get(boss_id, 0))
+	var steps := mini(wins, ceili(room / float(rule["level"])))
+	var levels := mini(steps * int(rule["level"]), room)
+	boss["level"] = int(boss["level"]) + levels
+	boss["minionLevel"] = int(boss["minionLevel"]) + levels
+	boss["gold"] = int(round(float(boss["gold"]) * (1.0 + steps * float(rule["gold"]))))
+	boss["gearBonus"] = steps * float(rule["gear"])
+	if wins >= int(rule["sGradeWins"]):
+		boss["grade"] = "S"
+	return boss
 
 
 func use_bag_item(item_id: String, count: int = 1) -> bool:
@@ -499,6 +519,7 @@ func to_dict() -> Dictionary:
 		"discovered": discovered,
 		"harness_bag": harness_bag,
 		"bosses": bosses,
+		"boss_wins": boss_wins,
 		"garden": garden,
 		"guide": guide,
 	}
@@ -574,6 +595,13 @@ func from_dict(raw: Dictionary) -> void:
 
 	var loaded_bosses: Variant = data.get("bosses", {})
 	bosses = loaded_bosses if typeof(loaded_bosses) == TYPE_DICTIONARY else {}
+	boss_wins = {}
+	var loaded_wins: Variant = data.get("boss_wins")
+	if typeof(loaded_wins) == TYPE_DICTIONARY:
+		boss_wins = loaded_wins
+	else:
+		for boss_id in bosses:  # 횟수를 세기 전의 저장
+			boss_wins[boss_id] = 1
 
 	GuideRules.sanitize(data.get("guide"), self)
 

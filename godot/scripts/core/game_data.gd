@@ -29,6 +29,8 @@ var head_gear: Dictionary = {}
 ## 구역 보스(id → 종·레벨·위치·배율·보상)와 이긴 뒤 다시 나타날 때까지의 초
 var bosses: Dictionary = {}
 var boss_rest_seconds: int = 0
+## 보스를 1번 이길 때마다 더해지는 레벨·골드 비율·장비 능력치 비율, S등급 장비를 주기 시작하는 승수
+var boss_rematch: Dictionary = {}
 
 ## 로드 실패 사유. 비어 있으면 정상.
 var load_errors: PackedStringArray = PackedStringArray()
@@ -55,6 +57,7 @@ func reload() -> void:
 	var boss_doc := _load_json("bosses.json")
 	bosses = _read_key(boss_doc, "bosses.json", "bosses")
 	boss_rest_seconds = int(boss_doc.get("restSeconds", 0))
+	boss_rematch = _read_key(boss_doc, "bosses.json", "rematch")
 	data_loaded.emit()
 
 

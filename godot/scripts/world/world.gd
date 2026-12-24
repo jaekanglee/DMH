@@ -426,7 +426,7 @@ func _make_boss_sprite(boss_id: String) -> Sprite2D:
 
 
 func _open_boss_dialog(boss_id: String) -> void:
-	var boss: Dictionary = GameData.bosses[boss_id]
+	var boss := GameState.boss_now(boss_id)
 	var rest := GameState.boss_rest_left(boss_id)
 	if rest > 0:
 		_show_dialog(["%s: 지쳐서 쉬는 중이에요. %d분 뒤에 다시 도전할 수 있어요." % [boss["name"], ceili(rest / 60.0)]])
@@ -446,9 +446,16 @@ func _open_boss_dialog(boss_id: String) -> void:
 	body.add_child(info)
 	var pill_row := HBoxContainer.new()
 	pill_row.add_child(_make_el_pill(str(GameData.get_species(int(boss["species"]))["el"]), 10))
+	var wins := int(GameState.boss_wins.get(boss_id, 0))
+	if wins > 0:
+		pill_row.add_child(UiKit.make_pill("%d번 이김" % wins, 10, UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, Color(0.98, 0.8, 0.08, 0.14), 8))
 	info.add_child(pill_row)
 	info.add_child(UiKit.make_label("부하 %d마리(Lv.%d)와 함께 싸워요." % [boss["minions"].size(), int(boss["minionLevel"])], 11, UiKit.COLOR_TEXT))
-	info.add_child(UiKit.make_label("보상: %s등급 장비 1개 확정 · %dG" % [boss["grade"], int(boss["gold"])], 11, UiKit.COLOR_GOLD))
+	var gear_text := "%s등급 장비" % boss["grade"]
+	if float(boss["gearBonus"]) > 0.0:
+		gear_text += "(능력치 +%d%%)" % int(round(float(boss["gearBonus"]) * 100.0))
+	info.add_child(UiKit.make_label("보상: %s 1개 확정 · %dG" % [gear_text, int(boss["gold"])], 11, UiKit.COLOR_GOLD))
+	info.add_child(UiKit.make_label("이길 때마다 더 강해지고 보상도 좋아져요.", 9, UiKit.COLOR_TEXT_MUTED))
 	info.add_child(UiKit.make_label("별빛볼로 잡을 수 없고, 이기면 %d분 동안 쉬어요." % int(GameData.boss_rest_seconds / 60.0), 9, UiKit.COLOR_TEXT_MUTED))
 	var go_btn := UiKit.make_button("도전하기", false, true)
 	go_btn.add_theme_font_size_override("font_size", 13)
