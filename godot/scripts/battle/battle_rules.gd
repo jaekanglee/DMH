@@ -487,6 +487,23 @@ static func normalize_mon(mon: Dictionary) -> Dictionary:
 	return mon
 
 
+static func evolution_of(mon: Dictionary) -> Dictionary:
+	## 다음 진화 {"to": 종 id, "level": 필요 레벨}. 진화하지 않는 종이면 빈 딕셔너리.
+	return _data().evolutions.get(str(int(mon.get("speciesId", 0))), {})
+
+
+static func can_evolve(mon: Dictionary) -> bool:
+	var evo := evolution_of(mon)
+	return not evo.is_empty() and int(mon.get("level", 1)) >= int(evo["level"])
+
+
+static func evolve(mon: Dictionary) -> void:
+	## 종만 바꾸고 레벨·개체값·신뢰도·장비는 그대로 둔다. 스킬은 새 종이 현재 레벨까지 배우는 것으로 맞춘다.
+	mon["speciesId"] = int(evolution_of(mon)["to"])
+	mon["name"] = str(_data().get_species(int(mon["speciesId"]))["name"])
+	normalize_mon(mon)
+
+
 static func gain_trust(mon: Dictionary, amount: int = 1) -> int:
 	## index.html gainTrust(): Lv.5 이하면 +1 보너스, 최대 100. 실제로 오른 양을 반환.
 	if mon.is_empty():

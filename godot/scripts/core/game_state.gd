@@ -162,6 +162,24 @@ func assign_job(party_idx: int, facility_id: String, now: int = -1) -> String:
 	return ""
 
 
+func evolve_mon(party_idx: int, now: int = -1) -> String:
+	## 파티 도트몬을 진화시킨다. 성공하면 "", 실패하면 안내 문구를 돌려준다.
+	if party_idx < 0 or party_idx >= party.size():
+		return "도트몬을 찾을 수 없어요."
+	var mon: Dictionary = party[party_idx]
+	if not BattleRules.can_evolve(mon):
+		return "아직 진화할 수 없어요."
+	tick_garden(now)  # 속성이 바뀌면 적성도 바뀌므로 진화 전 생산을 먼저 정산한다
+	BattleRules.evolve(mon)
+	for key in ["seen", "caught"]:
+		if typeof(dex.get(key)) != TYPE_DICTIONARY:
+			dex[key] = {}
+		dex[key][str(mon["speciesId"])] = true
+	save_game()
+	party_changed.emit()
+	return ""
+
+
 func craft_harness(slot: String, grade: String) -> String:
 	## 정원 공방 제작. 성공하면 "", 실패하면 안내 문구를 돌려주고 아무것도 소모하지 않는다.
 	var recipe := GardenRules.recipe(grade)

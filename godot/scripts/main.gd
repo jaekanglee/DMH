@@ -5,7 +5,7 @@ extends Control
 ##   · 파티가 비어 있고 저장 파일도 없으면: 한국어 스타터 선택 화면(불여우·이슬개구리·솔잎토끼)
 ##     → "새 게임 시작" → World.tscn
 ##   · 파티가 이미 있거나 저장을 불러왔으면: World.tscn으로 바로 진입
-##   · World의 battle_requested(tile_type) → Battle.tscn → battle_finished → World.tscn
+##   · World의 battle_requested(zone) → Battle.tscn → battle_finished → World.tscn
 ##   · World의 defense_requested(town_id) → Defense.tscn → defense_finished(결과 대화) → World.tscn
 ##   · 개발용 프리뷰: 스타터 화면에서 F9 → 3마리 파티 + 금빛마을 거점(자동 습격 없음, 직접 진입)
 
@@ -90,9 +90,9 @@ func _enter_world() -> Node:
 	return w
 
 
-func _on_world_battle_requested(tile_type: String) -> void:
+func _on_world_battle_requested(zone: String) -> void:
 	var battle = BattlePacked.instantiate()
-	battle.tile_type = tile_type
+	battle.zone = zone
 	battle.battle_finished.connect(_on_battle_finished)
 	_swap_scene(battle)
 

@@ -535,7 +535,7 @@ func _new_battle(ally_species: Array = [1, 4, 7], levels: Array = [12, 12, 12]) 
 		var mon := BattleRules.make_mon(int(ally_species[i]), int(levels[i]))
 		GameState.add_mon(mon)
 	var b = BattleScene.instantiate()
-	b.tile_type = "g"
+	b.zone = "금빛마을"
 	get_tree().root.add_child(b)
 	b._begin_combat_phase()
 	return b
@@ -839,7 +839,7 @@ func _new_battle_fixed(n_allies: int, n_enemies: int, level: int = 12) -> Contro
 	for i in range(n_allies):
 		GameState.add_mon(BattleRules.make_mon(int(species[i % species.size()]), level))
 	var b = BattleScene.instantiate()
-	b.tile_type = "g"
+	b.zone = "금빛마을"
 	get_tree().root.add_child(b)
 	for e in b.enemies:
 		var old = e.get("view")
@@ -1412,7 +1412,7 @@ func _new_deploy_battle(species_ids: Array, level: int = 12) -> Control:
 	for sid in species_ids:
 		GameState.add_mon(BattleRules.make_mon(int(sid), level))
 	var b = BattleScene.instantiate()
-	b.tile_type = "g"
+	b.zone = "금빛마을"
 	get_tree().root.add_child(b)
 	return b
 
@@ -1774,7 +1774,7 @@ func _new_battle_party(species_ids: Array, n_enemies: int, level: int = 12) -> C
 	for raw_sid in species_ids:
 		GameState.add_mon(BattleRules.make_mon(int(raw_sid), level))
 	var b = BattleScene.instantiate()
-	b.tile_type = "g"
+	b.zone = "금빛마을"
 	get_tree().root.add_child(b)
 	for e in b.enemies:
 		var old = e.get("view")

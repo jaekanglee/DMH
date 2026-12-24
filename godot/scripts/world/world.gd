@@ -5,14 +5,14 @@ extends Node2D
 ##   · WASD/방향키 + 터치 조이스틱 360° 이동, 충돌 슬라이딩(±0.28 타일 4점 판정)
 ##   · 18걸음마다 선두 신뢰도 +1, 구역 전환 토스트, 마을 발견(코어 근처/구역 진입)
 ##   · 건물 상호작용(A/Enter): 치유의 샘(+) · 상점($) · 감정소(A) · 거점 코어(B) · 표지판(!)
-##   · g/f/s 타일 19% 확률 야생 조우 → battle_requested(tile_type)
+##   · g/f/s 타일 19% 확률 야생 조우 → battle_requested(zone)
 ##   · 자동 습격 OFF: 거점 보유 시에도 카운트다운으로 자동 진입하지 않음
 ##     (거점 코어 → 거점 패널의 「습격 방어 시작」으로 직접 진입할 때만 defense_requested(town_id))
 ##   · WorldHud.tscn + MenuDrawer / BagPanel / MonsterDetailPanel / SlotEquipPanel 마운트·연결
 ##
 ## 씬 전환은 씬-로컬 시그널(battle_requested · defense_requested)로만 Main에 알린다.
 
-signal battle_requested(tile_type: String)
+signal battle_requested(zone: String)
 signal defense_requested(town_id: String)
 signal garden_requested()
 
@@ -291,17 +291,17 @@ func _on_step_complete() -> void:
 	var t := WorldMap.tile_at(_rows, GameState.tx, GameState.ty)
 	if WorldMap.is_encounter_tile(t):
 		if randf() < ENCOUNTER_CHANCE:
-			_begin_encounter(t)
+			_begin_encounter()
 
 
-func _begin_encounter(tile_type: String) -> void:
+func _begin_encounter() -> void:
 	if not GameState.party.any(BattleRules.can_fight):
 		BattleRules.heal_party()
 		GameState.save_game()
 		_show_dialog(["기절해서 치유의 샘에서 회복했어요!"])
 		return
 	_leaving = true
-	battle_requested.emit(tile_type)
+	battle_requested.emit(str(WorldMap.zone_info(GameState.tx, GameState.ty)["name"]))
 
 
 func _update_zone(initial: bool) -> void:
@@ -714,6 +714,8 @@ func _make_party_card(idx: int, mode: String, slot: String) -> PanelContainer:
 	top.add_child(_make_el_pill(el_id, 8))
 	if str(mon.get("job", "")) != "":
 		top.add_child(UiKit.make_pill("작업 중", 8, UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, Color(0.98, 0.8, 0.08, 0.14), 8))
+	if BattleRules.can_evolve(mon):
+		top.add_child(UiKit.make_pill("진화 가능", 8, UiKit.COLOR_CYAN, UiKit.COLOR_CYAN, Color(0.22, 0.74, 0.97, 0.16), 8))
 	if dead:
 		top.add_child(UiKit.make_pill("기절", 8, UiKit.COLOR_RED, UiKit.COLOR_RED, Color(0.97, 0.44, 0.44, 0.16), 8))
 
