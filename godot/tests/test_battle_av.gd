@@ -22,6 +22,7 @@ const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const BattleScene := preload("res://scenes/battle/Battle.tscn")
 const BattleScript := preload("res://scripts/battle/battle.gd")
 const UnitViewScript := preload("res://scripts/battle/unit_view.gd")
+const VfxPlayerScript := preload("res://scripts/battle/vfx_player.gd")
 const WorldScript := preload("res://scripts/world/world.gd")
 const WorldPacked: PackedScene = preload("res://scenes/world/World.tscn")
 const SAVE_PATH := "user://save.json"
@@ -109,6 +110,13 @@ func _main() -> void:
 	_test_formation_layout_bounds()
 	print("=== HarnessRig overlay/aura tests ===")
 	await _test_harness_rig_overlay_aura()
+	print("=== VFX · Motion tests (PR #16) ===")
+	_test_vfx_presets_data()
+	_test_motion_presets_data()
+	_test_skills_shape_mapping()
+	await _test_vfx_player_shapes()
+	await _test_unit_view_motion_patterns()
+	await _test_battle_vfx_integration()
 	print("=== World manual defense entry tests ===")
 	await _test_world_manual_defense_entry()
 
@@ -252,19 +260,20 @@ func _test_harness_rig_overlay_aura() -> void:
 	add_child(view)
 	view.setup({"speciesId": 1, "hp": 10, "maxHp": 10, "harness": s_set}, 0.625, 1, true)
 	await get_tree().process_frame
-	var uv_rig = view.get_node_or_null("Visual/HarnessRig")
-	_check(uv_rig != null, "unit view: HarnessRig child exists")
+	var uv_rig = view.get_node_or_null("Visual/Motion/HarnessRig")
+	_check(uv_rig != null, "unit view: HarnessRig child exists under Visual/Motion")
 	if uv_rig != null:
 		_check(uv_rig.show_part_overlays == false, "unit view: rig show_part_overlays false")
 		_check(_harness_layer_visible_count(uv_rig) == 0, "unit view: part overlays hidden")
 		_check(uv_rig.is_aura_active() == true and uv_rig.get_top_grade() == "S", "unit view: S aura active")
 	var visual_sprites := 0
-	var visual := view.get_node_or_null("Visual")
-	if visual != null:
-		for child in visual.get_children():
+	var motion := view.get_node_or_null("Visual/Motion")
+	if motion != null:
+		for child in motion.get_children():
 			if child is Sprite2D:
 				visual_sprites += 1
-	_check(visual_sprites == 1, "unit view: only body sprite drawn directly under Visual (no separate part sprites)")
+	_check(visual_sprites == 1, "unit view: only body sprite drawn directly under Visual/Motion (no separate part sprites)")
+	_check(view.get_node_or_null("Visual/Motion/Body") != null, "unit view: Body sprite sits under Motion node")
 	view.queue_free()
 	await get_tree().process_frame
 
@@ -1941,3 +1950,431 @@ func _test_formation_layout_bounds() -> void:
 	var ally_front_right := BattleScript.stage_slot_position("ally", 1, 5, vp, 1).x + 26.1
 	var enemy_front_left := BattleScript.stage_slot_position("enemy", 1, 5, vp, 1).x - 26.1
 	_check(ally_front_right < enemy_front_left, "formation layout: ally front (%.1f) and enemy front (%.1f) do not overlap" % [ally_front_right, enemy_front_left])
+
+
+# ---- PR #16: 2층 VFX(9속성 × 5모양) · 3층 트윈 모션 4패턴 · 타격감 ----
+
+func _test_vfx_presets_data() -> void:
+	var vp: Dictionary = GameData.vfx_presets
+	_check(not vp.is_empty(), "vfx_presets: loaded into GameData")
+	var shapes: Dictionary = vp.get("shapes", {})
+	_eq_int(shapes.size(), 5, "vfx_presets: 5 shapes")
+	for sh in ["bolt", "strike", "burst", "wave", "field"]:
+		_check(shapes.has(sh), "vfx_presets: shape %s exists" % sh)
+		var s: Dictionary = shapes.get(sh, {})
+		_check(s.has("target") and s.has("life") and s.has("defense_life"), "vfx_presets: %s meta keys" % sh)
+		_check(float(s.get("life", 0.0)) > 0.0 and float(s.get("defense_life", 0.0)) > 0.0, "vfx_presets: %s life > 0" % sh)
+		_check((s.get("layers", []) as Array).size() >= 2, "vfx_presets: %s layers >= 2" % sh)
+		_eq_str(str(s.get("target", "")), "single" if (sh == "bolt" or sh == "strike") else "all", "vfx_presets: %s target" % sh)
+	_eq_str(str(vp.get("fallback_shape", "")), "bolt", "vfx_presets: fallback_shape bolt")
+	var els: Dictionary = vp.get("elements", {})
+	var el_doc: Dictionary = GameData.elements
+	_eq_int(els.size(), 9, "vfx_presets: 9 elements")
+	var keys_a: Array = els.keys()
+	keys_a.sort()
+	var keys_b: Array = el_doc.keys()
+	keys_b.sort()
+	_check(keys_a == keys_b, "vfx_presets: element keys 1:1 with elements.json")
+	var recipe: Dictionary = vp.get("tint_recipe", {})
+	var light_amt := float(recipe.get("light", {}).get("amount", 0.55))
+	var dark_amt := float(recipe.get("dark", {}).get("amount", 0.35))
+	var valid_particles := ["dot", "leaf", "ember", "drop", "spark", "shard", "crystal", "wisp", "star"]
+	for el_id in el_doc.keys():
+		var main_hex := str(el_doc[el_id].get("color", ""))
+		var pal: Dictionary = els.get(el_id, {})
+		_eq_str(str(pal.get("main", "")).to_lower(), main_hex.to_lower(), "vfx_presets: %s main matches elements.json" % str(el_id))
+		var main_col: Color = Color.from_string(main_hex, Color.BLACK)
+		_eq_str(str(pal.get("light", "")).to_lower(), "#" + main_col.lerp(Color.WHITE, light_amt).to_html(false).to_lower(), "vfx_presets: %s light = Color.lerp(#ffffff, 0.55)" % str(el_id))
+		_eq_str(str(pal.get("dark", "")).to_lower(), "#" + main_col.lerp(Color.BLACK, dark_amt).to_html(false).to_lower(), "vfx_presets: %s dark = Color.lerp(#000000, 0.35)" % str(el_id))
+		_check(valid_particles.has(str(pal.get("particle", ""))), "vfx_presets: %s particle valid" % str(el_id))
+	_eq_str(str(els.get("neutral", {}).get("light", "")).to_lower(), "#c5c8cd", "vfx_presets: neutral light #c5c8cd (Godot Color.lerp)")
+	# 모양별 레이어 수명·핵심 기하(§3.4): bolt 발사체/명중, strike 베기/스타, burst 스파이크/코어/링, wave 이중 링/대상 링, field 영역/입자/펄스
+	var types_by_shape := {
+		"bolt": ["projectile", "impact_spark", "impact_ring"],
+		"strike": ["arc_slash", "impact_star"],
+		"burst": ["burst_spikes", "burst_core", "spread_ring"],
+		"wave": ["outer_ring", "inner_ring", "target_ring"],
+		"field": ["zone", "particles", "pulse_ring"],
+	}
+	for sh in types_by_shape.keys():
+		var got: Array = []
+		for l in shapes[sh].get("layers", []):
+			got.append(str(l.get("type", "")))
+		_check(got == types_by_shape[sh], "vfx_presets: %s layer types %s" % [sh, str(types_by_shape[sh])])
+	_eq_int(int(shapes["bolt"]["layers"][0].get("tail", 0)), 16, "vfx_presets: bolt tail 16")
+	_eq_int(int(shapes["wave"]["layers"][2].get("radius", 0)), 62, "vfx_presets: wave target ring 62")
+	_eq_int(int(shapes["field"]["layers"][1].get("count", 0)), 10, "vfx_presets: field particles 10")
+
+
+func _test_motion_presets_data() -> void:
+	var mp: Dictionary = GameData.motion_presets
+	_check(not mp.is_empty(), "motion_presets: loaded into GameData")
+	var motions: Dictionary = mp.get("motions", {})
+	_eq_int(motions.size(), 4, "motion_presets: 4 patterns")
+	for p in ["lunge", "cast", "jump", "roar"]:
+		_check(motions.has(p), "motion_presets: pattern %s exists" % p)
+	var sm: Dictionary = mp.get("shape_motion", {})
+	var vp_shapes: Dictionary = GameData.vfx_presets.get("shapes", {})
+	var sm_keys: Array = sm.keys()
+	sm_keys.sort()
+	var shape_keys: Array = vp_shapes.keys()
+	shape_keys.sort()
+	_check(sm_keys == shape_keys, "motion_presets: shape_motion keys == vfx shapes")
+	var hf: Dictionary = mp.get("hit_feel", {})
+	var hf_keys: Array = hf.keys()
+	hf_keys.sort()
+	_check(hf_keys == shape_keys, "motion_presets: hit_feel keys == vfx shapes")
+	for sh in shape_keys:
+		_check(["lunge", "cast", "jump", "roar"].has(str(sm.get(sh, ""))), "motion_presets: shape_motion[%s] valid" % str(sh))
+		var feel: Dictionary = hf.get(sh, {})
+		for k in ["shake", "hitstop", "flash", "knockback"]:
+			_check(feel.has(k) and float(feel.get(k, -1.0)) >= 0.0, "motion_presets: hit_feel[%s].%s" % [str(sh), k])
+	var lg: Dictionary = motions.get("lunge", {})
+	_check(is_equal_approx(float(lg.get("anticipation_time", 0.0)) + float(lg.get("forward_time", 0.0)) + float(lg.get("return_time", 0.0)), 0.14), "motion_presets: lunge base total 0.14s")
+	_check(is_equal_approx(float(lg.get("anticipation", 0.0)), 3.0), "motion_presets: lunge anticipation 3px")
+	var cst: Dictionary = motions.get("cast", {})
+	_check(is_equal_approx(float(cst.get("back_time", 0.0)) + float(cst.get("recoil_time", 0.0)) + float(cst.get("return_time", 0.0)), 0.16), "motion_presets: cast total 0.16s")
+	var jmp: Dictionary = motions.get("jump", {})
+	_check(is_equal_approx(float(jmp.get("rise_time", 0.0)) + float(jmp.get("fall_time", 0.0)) + float(jmp.get("squash_time", 0.0)), 0.18), "motion_presets: jump total 0.18s")
+	var rr: Dictionary = motions.get("roar", {})
+	_check(is_equal_approx(float(rr.get("back_time", 0.0)) + float(rr.get("forward_time", 0.0)) + float(rr.get("vibrate_time", 0.0)) * float(rr.get("vibrate_count", 0.0)), 0.30), "motion_presets: roar total 0.30s")
+	var am: Dictionary = mp.get("action_motion", {})
+	_check(am.has("enemy_attack") and am.has("ult_participant") and am.has("defense_single") and am.has("defense_aoe") and am.has("defense_command"), "motion_presets: action_motion keys")
+	_check(is_equal_approx(float(am.get("enemy_attack", {}).get("total_time", 0.0)), 0.12), "motion_presets: enemy_attack total 0.12s")
+	_check(is_equal_approx(float(am.get("enemy_attack", {}).get("distance", 0.0)), 20.0), "motion_presets: enemy_attack distance 20px")
+	_check(is_equal_approx(float(am.get("ult_participant", {}).get("distance", 0.0)), 28.0), "motion_presets: ult distance 28px")
+	var mods: Dictionary = mp.get("modifiers", {})
+	_check(bool(mods.get("hitstop_turn_only", false)) == true, "motion_presets: hitstop turn only")
+	_check(is_equal_approx(float(mods.get("max_hitstop", 0.0)), 0.12), "motion_presets: max_hitstop 0.12")
+	_eq_str(str(GameData.get_shape_motion("bolt")), "cast", "GameData: shape_motion bolt -> cast")
+	_eq_str(str(GameData.get_shape_motion("strike")), "lunge", "GameData: shape_motion strike -> lunge")
+	_eq_str(str(GameData.get_shape_motion("burst")), "jump", "GameData: shape_motion burst -> jump")
+	_eq_str(str(GameData.get_shape_motion("field")), "roar", "GameData: shape_motion field -> roar")
+	_check(is_equal_approx(float(GameData.get_hit_feel("burst").get("shake", 0.0)), 3.4), "GameData: hit_feel burst shake 3.4")
+
+
+func _test_skills_shape_mapping() -> void:
+	var expected := {
+		"tackle": "strike", "bite": "strike", "quickFang": "strike",
+		"emberShot": "bolt", "flameSpear": "bolt", "waterArrow": "bolt", "aquaPierce": "bolt",
+		"leafDart": "bolt", "vineSnap": "strike", "sparkShot": "bolt", "voltFang": "strike",
+		"pebbleShot": "bolt", "iceShard": "bolt", "shadowClaw": "strike", "dragonClaw": "strike",
+		"fireRing": "wave", "lavaBurst": "burst", "splashWave": "wave", "tidalCrash": "wave",
+		"leafStorm": "field", "thornField": "field", "shockWave": "wave", "thunderNova": "burst",
+		"quake": "burst", "blizzard": "field", "darkPulse": "burst", "starBreath": "field",
+	}
+	_eq_int(GameData.skills.size(), 27, "skills: 27 skills")
+	var counts := {"bolt": 0, "strike": 0, "burst": 0, "wave": 0, "field": 0}
+	var vp_shapes: Dictionary = GameData.vfx_presets.get("shapes", {})
+	for sid in GameData.skills.keys():
+		var sk: Dictionary = GameData.skills[sid]
+		var sh := str(sk.get("shape", ""))
+		_check(counts.has(sh), "skills: %s shape valid (%s)" % [str(sid), sh])
+		if counts.has(sh):
+			counts[sh] = int(counts[sh]) + 1
+		_eq_str(sh, str(expected.get(str(sid), "")), "skills: %s shape matches §3.5 mapping" % str(sid))
+		var kind := str(sk.get("kind", "single"))
+		var target := str(vp_shapes.get(sh, {}).get("target", ""))
+		_check((kind == "single" and target == "single") or (kind == "aoe" and target == "all"), "skills: %s kind/target match (%s/%s)" % [str(sid), kind, target])
+	_eq_int(int(counts["bolt"]), 8, "skills: bolt count 8")
+	_eq_int(int(counts["strike"]), 7, "skills: strike count 7")
+	_eq_int(int(counts["burst"]), 4, "skills: burst count 4")
+	_eq_int(int(counts["wave"]), 4, "skills: wave count 4")
+	_eq_int(int(counts["field"]), 4, "skills: field count 4")
+
+
+func _test_vfx_player_shapes() -> void:
+	var holder := Node2D.new()
+	add_child(holder)
+	var el_ids: Array = GameData.elements.keys()
+	var shape_ids := ["bolt", "strike", "burst", "wave", "field"]
+	var main_by_shape := {}
+	var mains_by_el := {}
+	for el_id in el_ids:
+		var el_key := str(el_id)
+		var main_hex := "#" + Color.from_string(str(GameData.get_element(el_key).get("color", "")), Color.BLACK).to_html(false).to_lower()
+		mains_by_el[el_key] = {}
+		for sh in shape_ids:
+			var sk := {"el": el_key, "shape": sh}
+			var targets: Array = [Vector2(200.0, 100.0), Vector2(240.0, 80.0)]
+			var node = VfxPlayerScript.play_skill(holder, sk, Vector2(60.0, 120.0), targets, "turn", 1.0)
+			_check(node != null and is_instance_valid(node), "vfx: %s/%s node created" % [el_key, sh])
+			if node == null:
+				continue
+			_check(node.get_parent() == holder, "vfx: %s/%s added to fx parent" % [el_key, sh])
+			_eq_str(str(node.shape_id), sh, "vfx: %s/%s shape_id" % [el_key, sh])
+			_eq_str(str(node.element_id), el_key, "vfx: %s/%s element_id" % [el_key, sh])
+			var got_main := str(node.palette.get("main", "")).to_lower()
+			_eq_str(got_main, main_hex, "vfx: %s/%s main color" % [el_key, sh])
+			if not main_by_shape.has(sh):
+				main_by_shape[sh] = {}
+			main_by_shape[sh][el_key] = got_main
+			mains_by_el[el_key][sh] = got_main
+			# 같은 shape 같은 요소 색: layer1=main, layer2=light, dark 존재
+			_eq_str(str(node.palette.get("light", "")).to_lower(), str(GameData.get_vfx_elements().get(el_key, {}).get("light", "")).to_lower(), "vfx: %s/%s light color" % [el_key, sh])
+			_check(not str(node.palette.get("dark", "")).is_empty(), "vfx: %s/%s dark color" % [el_key, sh])
+			_check(node.life > 0.0 and is_equal_approx(node.life, VfxPlayerScript.total_life_for(sh, "turn")), "vfx: %s/%s total life matches preset" % [el_key, sh])
+			_check(node.hit_time > 0.0 and node.hit_time < node.life, "vfx: %s/%s hit_time inside life" % [el_key, sh])
+			node.advance(node.life * 0.5)
+			_check(not node.finished_flag and node.is_playing(), "vfx: %s/%s still playing at half life" % [el_key, sh])
+			node.advance(node.life)
+			_check(node.finished_flag, "vfx: %s/%s finishes at life end" % [el_key, sh])
+			_check(node.is_queued_for_deletion(), "vfx: %s/%s queued for cleanup" % [el_key, sh])
+			await get_tree().process_frame
+			_check(not is_instance_valid(node), "vfx: %s/%s freed after finish" % [el_key, sh])
+	# 같은 shape 다른 속성 9색 서로 다른 main / 같은 속성 다른 shape 같은 main
+	for sh in shape_ids:
+		var vals := {}
+		for el_key in main_by_shape[sh].keys():
+			vals[str(main_by_shape[sh][el_key])] = true
+		_eq_int(vals.size(), 9, "vfx: %s has 9 distinct element main colors" % sh)
+	for el_key in mains_by_el.keys():
+		var vals2 := {}
+		for sh in mains_by_el[el_key].keys():
+			vals2[str(mains_by_el[el_key][sh])] = true
+		_eq_int(vals2.size(), 1, "vfx: %s uses one main color across all 5 shapes" % str(el_key))
+	# bolt는 0.70 수명 지점(약 0.14s)에 명중, 나머지는 0.04~0.06 피크
+	_check(is_equal_approx(VfxPlayerScript.hit_time_for("bolt"), 0.14), "vfx: bolt hit_time = 0.14s")
+	for sh in ["strike", "burst", "wave", "field"]:
+		var ht := VfxPlayerScript.hit_time_for(sh)
+		_check(ht >= 0.04 and ht <= 0.06, "vfx: %s hit_time %.3f in 0.04~0.06" % [sh, ht])
+	# speed 2 → 수명 정확히 1/2
+	var n1 = VfxPlayerScript.play_skill(holder, {"el": "fire", "shape": "burst"}, Vector2(10, 10), [Vector2(100, 50)], "turn", 1.0)
+	var n2 = VfxPlayerScript.play_skill(holder, {"el": "fire", "shape": "burst"}, Vector2(10, 10), [Vector2(100, 50)], "turn", 2.0)
+	_check(is_equal_approx(n1.duration_for_speed(), n1.life), "vfx: 1x duration == life")
+	_check(is_equal_approx(n2.duration_for_speed(), n1.life * 0.5), "vfx: speed 2 halves duration")
+	# defense 모드는 defense_life 기준(더 짧음)
+	var n3 = VfxPlayerScript.play_skill(holder, {"el": "fire", "shape": "burst"}, Vector2(10, 10), [Vector2(100, 50)], "defense", 1.0)
+	_check(is_equal_approx(n3.life, VfxPlayerScript.total_life_for("burst", "defense")), "vfx: defense mode uses defense_life")
+	_check(n3.life < n1.life, "vfx: defense life < turn life")
+	# fallback: 알 수 없는 shape · 누락 shape → bolt
+	var fb1 = VfxPlayerScript.play_skill(holder, {"el": "fire", "shape": "nope"}, Vector2(10, 10), [Vector2(100, 50)], "turn", 1.0)
+	_eq_str(str(fb1.shape_id), "bolt", "vfx: unknown shape falls back to bolt")
+	var fb2 = VfxPlayerScript.play_skill(holder, {"el": "fire"}, Vector2(10, 10), [Vector2(100, 50)], "turn", 1.0)
+	_eq_str(str(fb2.shape_id), "bolt", "vfx: missing shape falls back to bolt")
+	var fb3 = VfxPlayerScript.play_skill(holder, {}, Vector2(10, 10), [], "turn", 1.0)
+	_eq_str(str(fb3.shape_id), "bolt", "vfx: empty skill dict falls back to bolt")
+	# 부모 없음 → null만 반환하고 크래시 0
+	var null_node = VfxPlayerScript.play_skill(null, {"el": "fire", "shape": "bolt"}, Vector2.ZERO, [], "turn", 1.0)
+	_check(null_node == null, "vfx: null parent returns null without crash")
+	# 순수 함수 resolve_shape
+	_eq_str(str(VfxPlayerScript.resolve_shape("wave")), "wave", "vfx: resolve_shape keeps valid")
+	_eq_str(str(VfxPlayerScript.resolve_shape("")), "bolt", "vfx: resolve_shape empty -> bolt")
+	for n in [n1, n2, n3, fb1, fb2, fb3]:
+		if n != null and is_instance_valid(n):
+			n.advance(n.life + 0.01)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(holder.get_child_count() == 0, "vfx: all nodes cleaned up from fx parent")
+	holder.queue_free()
+	await get_tree().process_frame
+
+
+func _test_unit_view_motion_patterns() -> void:
+	var mon := {"speciesId": 1, "hp": 10, "maxHp": 10, "level": 3}
+	var v = UnitViewScript.new()
+	get_tree().root.add_child(v)
+	v.setup(mon, 0.625, -1, true)
+	_check(v._motion != null, "motion: Motion node exists under Visual")
+	_check(v.get_node_or_null("Visual/Motion/Body") != null, "motion: Body under Motion")
+	_check(v.get_node_or_null("Visual/Motion/HarnessRig") != null, "motion: HarnessRig under Motion")
+	var expected_total := {"lunge": 0.14, "cast": 0.16, "jump": 0.18, "roar": 0.30}
+	for pat in ["lunge", "cast", "jump", "roar"]:
+		v.play_motion(pat, 1.0, 1.0)
+		_eq_str(str(v._motion_pattern), pat, "motion: pattern %s started" % pat)
+		_check(v.is_motion_playing(), "motion: %s tween active" % pat)
+		_check(is_equal_approx(v._last_motion_duration, float(expected_total[pat])), "motion: %s total %.2fs (got %.3f)" % [pat, float(expected_total[pat]), v._last_motion_duration])
+		await get_tree().create_timer(float(expected_total[pat]) + 0.10).timeout
+		_check(v._motion.position.is_equal_approx(Vector2.ZERO), "motion: %s returns to origin" % pat)
+		_check(v._motion.scale.is_equal_approx(Vector2.ONE), "motion: %s restores scale" % pat)
+		_check(not v.is_motion_playing() and v._motion_pattern == "", "motion: %s tween cleared" % pat)
+	# 중복 호출: 진행 중 트윈은 죽고 새 1개만 활성
+	v.play_motion("roar", 1.0, 1.0)
+	v.play_motion("jump", 1.0, 1.0)
+	_eq_str(str(v._motion_pattern), "jump", "motion: second call replaces first")
+	_check(is_equal_approx(v._last_motion_duration, 0.18), "motion: only latest motion duration remains")
+	await get_tree().create_timer(0.30).timeout
+	_check(not v.is_motion_playing() and v._motion.position.is_equal_approx(Vector2.ZERO), "motion: replaced tween ends cleanly")
+	# speed_mult = 2 → 각 단계 시간 1/2
+	v.play_motion("jump", 1.0, 2.0)
+	_check(is_equal_approx(v._last_motion_duration, 0.09), "motion: speed_mult 2 halves jump (0.18 -> 0.09)")
+	await get_tree().create_timer(0.20).timeout
+	v.play_motion("roar", 1.0, 2.0)
+	_check(is_equal_approx(v._last_motion_duration, 0.15), "motion: speed_mult 2 halves roar (0.30 -> 0.15)")
+	await get_tree().create_timer(0.25).timeout
+	v.play_motion("cast", 1.0, 2.0)
+	_check(is_equal_approx(v._last_motion_duration, 0.08), "motion: speed_mult 2 halves cast (0.16 -> 0.08)")
+	await get_tree().create_timer(0.15).timeout
+	v.play_motion("lunge", 1.0, 2.0, 22.0)
+	_check(is_equal_approx(v._last_motion_duration, 0.07), "motion: speed_mult 2 halves lunge (0.14 -> 0.07)")
+	await get_tree().create_timer(0.15).timeout
+	# total_time override: 적 단일 공격(D 20, 총 0.12s, dir -1)
+	v.play_motion("lunge", -1.0, 1.0, 20.0, 0.12)
+	_check(is_equal_approx(v._last_motion_duration, 0.12), "motion: enemy lunge total_time 0.12s")
+	await get_tree().create_timer(0.06).timeout
+	_check(v._motion.position.x < 0.0, "motion: dir -1 lunges toward -x")
+	await get_tree().create_timer(0.16).timeout
+	_check(not v.is_motion_playing() and v._motion.position.is_equal_approx(Vector2.ZERO), "motion: enemy lunge returns")
+	# roar: scale 1.08이 Motion.scale에만 걸린다
+	v.play_motion("roar", 1.0, 1.0)
+	await get_tree().create_timer(0.16).timeout
+	_check(is_equal_approx(v._motion.scale.x, 1.08), "motion: roar scales Motion to 1.08 (got %.3f)" % v._motion.scale.x)
+	await get_tree().create_timer(0.28).timeout
+	_check(v._motion.scale.is_equal_approx(Vector2.ONE), "motion: roar restores Motion.scale")
+	# 모르는 패턴: 무동작·크래시 0
+	v.play_motion("moonwalk")
+	_check(not v.is_motion_playing() and v._motion_pattern == "", "motion: unknown pattern is no-op")
+	# Visual.scale 보존: 턴 강조 ×1.08 · 비활성 ×0.95 · facing -1
+	v.set_turn_indicator("ally")
+	v.set_dimmed(true)
+	var vis_before: Vector2 = v._visual.scale
+	_check(is_equal_approx(vis_before.y, 0.625 * 1.08) and vis_before.x < 0.0, "motion: indicator+facing visual scale set")
+	v.play_motion("roar", 1.0, 1.0)
+	await get_tree().create_timer(0.18).timeout
+	_check(v._visual.scale.is_equal_approx(vis_before), "motion: Visual.scale preserved mid-roar")
+	await get_tree().create_timer(0.20).timeout
+	_check(v._visual.scale.is_equal_approx(vis_before), "motion: Visual.scale preserved after roar")
+	v.set_turn_indicator("none")
+	v.set_dimmed(true)
+	var dim_before: Vector2 = v._visual.scale
+	_check(is_equal_approx(dim_before.y, 0.625 * 0.95), "motion: dimmed visual scale 0.95")
+	v.play_motion("jump", 1.0, 1.0)
+	await get_tree().create_timer(0.10).timeout
+	_check(v._visual.scale.is_equal_approx(dim_before), "motion: Visual.scale preserved mid-jump while dimmed")
+	await get_tree().create_timer(0.20).timeout
+	v.set_dimmed(false)
+	# 피격 넉백(시각 전용): +x 3px 0.06 → 0.10 복귀
+	v.knockback(1.0, 3.0, 1.0)
+	_check(is_equal_approx(v._last_motion_duration, 0.16), "knockback: 0.06 + 0.10 = 0.16s")
+	await get_tree().create_timer(0.04).timeout
+	_check(v._motion.position.x > 0.0, "knockback: enemy pushed +x")
+	await get_tree().create_timer(0.20).timeout
+	_check(v._motion.position.is_equal_approx(Vector2.ZERO), "knockback: returns to origin")
+	v.knockback(-1.0, 3.0, 2.0)
+	_check(is_equal_approx(v._last_motion_duration, 0.08), "knockback: speed 2 halves (0.16 -> 0.08)")
+	await get_tree().create_timer(0.03).timeout
+	_check(v._motion.position.x < 0.0, "knockback: ally hit pushed -x")
+	await get_tree().create_timer(0.12).timeout
+	_check(v._motion.position.is_equal_approx(Vector2.ZERO), "knockback: ally returns")
+	# 기존 API 호환: flash(duration, tint) · lunge · hop (회귀 0)
+	v.flash(0.05)
+	_check(v._flashing and v._visual.modulate.r >= 2.39, "flash: legacy call still uses 2.4x default tint")
+	await get_tree().create_timer(0.15).timeout
+	v.lunge(Vector2(20.0, 0.0), 0.04)
+	await get_tree().create_timer(0.02).timeout
+	_check(v._motion.position.x > 0.0, "legacy lunge: moves via Motion")
+	await get_tree().create_timer(0.14).timeout
+	_check(v._motion.position.is_equal_approx(Vector2.ZERO), "legacy lunge: returns to origin")
+	v.hop(-4.0, 0.04)
+	await get_tree().create_timer(0.02).timeout
+	_check(v._motion.position.y < 0.0, "legacy hop: rises via Motion")
+	await get_tree().create_timer(0.14).timeout
+	_check(v._motion.position.is_equal_approx(Vector2.ZERO), "legacy hop: returns to origin")
+	v.free()
+
+
+func _test_battle_vfx_integration() -> void:
+	## 5모양 대표 스킬을 실제 전투에서 1회씩 발동 — 데미지·쿨타임·턴 소모·AV 진행 +
+	## VFX 노드(시전자→대상 좌표) · 모션 패턴 · 흔들림 · 히트스톱 계산을 검증한다.
+	var cases := [
+		{"skill": "emberShot", "shape": "bolt", "kind": "single", "pattern": "cast"},
+		{"skill": "tackle", "shape": "strike", "kind": "single", "pattern": "lunge"},
+		{"skill": "lavaBurst", "shape": "burst", "kind": "aoe", "pattern": "jump"},
+		{"skill": "fireRing", "shape": "wave", "kind": "aoe", "pattern": "cast"},
+		{"skill": "blizzard", "shape": "field", "kind": "aoe", "pattern": "roar"},
+	]
+	for c in cases:
+		var sk_id := str(c["skill"])
+		var b := _new_battle_fixed(3, 3, 20)
+		for e in b.enemies:
+			e["mon"]["hp"] = 900
+			e["mon"]["maxHp"] = 900
+		for a in b.allies:
+			a["mon"]["hp"] = 900
+			a["mon"]["maxHp"] = 900
+		_force_equal_speed(b)
+		_check(_to_ally_turn(b), "vfx battle %s: reached ally turn" % sk_id)
+		var u: Dictionary = b.allies[b.current_idx]
+		u["cds"][sk_id] = 0
+		var sk: Dictionary = GameData.get_skill(sk_id)
+		_eq_str(str(sk.get("shape", "")), str(c["shape"]), "vfx battle %s: skill shape tag" % sk_id)
+		var actor_uid := str(b.current_unit["mon"].get("uid", ""))
+		var hp_before: Array[int] = []
+		for e in b.enemies:
+			hp_before.append(int(e["mon"]["hp"]))
+		b._shake = 0.0
+		var fx_before := 0
+		for ch in b._fx_layer.get_children():
+			if str(ch.name).begins_with("VfxPlayer"):
+				fx_before += 1
+		var target_count: int = b.enemies.size() if str(c["kind"]) == "aoe" else 1
+		b._on_skill_button_pressed(sk_id)
+		if str(b.phase) == "skill_target":
+			b._target_skill_at(0)
+		# 데미지
+		var damaged_count := 0
+		for i in range(b.enemies.size()):
+			if int(b.enemies[i]["mon"]["hp"]) < hp_before[i]:
+				damaged_count += 1
+		_eq_int(damaged_count, target_count, "vfx battle %s: damaged %s enemies" % [sk_id, str(c["kind"])])
+		# 쿨타임·턴 소모·AV 리셋
+		_eq_int(int(u["cds"].get(sk_id, -1)), BattleRules.skill_cooldown_for(sk), "vfx battle %s: cooldown set" % sk_id)
+		_check(str(b.current_unit["mon"].get("uid", "")) != actor_uid, "vfx battle %s: turn consumed" % sk_id)
+		_check(is_equal_approx(float(u["av"]), BattleRules.initial_av(u["mon"])), "vfx battle %s: actor AV reset" % sk_id)
+		# VFX 노드: 정확히 1개 추가 · shape · 시전자 좌표 · 대상 좌표(모든 생존 적)
+		var vfx_nodes: Array = []
+		for ch in b._fx_layer.get_children():
+			if str(ch.name).begins_with("VfxPlayer"):
+				vfx_nodes.append(ch)
+		_eq_int(vfx_nodes.size() - fx_before, 1, "vfx battle %s: one VfxPlayer spawned" % sk_id)
+		if not vfx_nodes.is_empty():
+			var node = vfx_nodes[vfx_nodes.size() - 1]
+			_eq_str(str(node.shape_id), str(c["shape"]), "vfx battle %s: vfx shape" % sk_id)
+			_eq_str(str(node.element_id), str(sk.get("el", "")), "vfx battle %s: vfx element" % sk_id)
+			_check(node.from_pos.is_equal_approx(Vector2(u["x"], u["y"])), "vfx battle %s: from = caster position" % sk_id)
+			_eq_int(node.target_positions.size(), target_count, "vfx battle %s: per-target positions (living enemies)" % sk_id)
+			for ti in range(mini(node.target_positions.size(), b.enemies.size())):
+				_check(node.target_positions[ti].is_equal_approx(Vector2(b.enemies[ti]["x"], b.enemies[ti]["y"])), "vfx battle %s: target[%d] = enemy position" % [sk_id, ti])
+			_check(node.is_playing(), "vfx battle %s: vfx playing right after cast" % sk_id)
+		# 모션: 시전자 view가 shape_motion 패턴을 재생
+		var view = u.get("view")
+		if view != null and is_instance_valid(view):
+			_eq_str(str(view._motion_pattern), str(c["pattern"]), "vfx battle %s: caster motion %s" % [sk_id, str(c["pattern"])])
+			if str(c["pattern"]) == "lunge":
+				_check(is_equal_approx(view._last_motion_duration, 0.14), "vfx battle %s: lunge 0.14s (D 22)" % sk_id)
+			elif str(c["pattern"]) == "jump":
+				_check(is_equal_approx(view._last_motion_duration, 0.18), "vfx battle %s: jump 0.18s (H 8)" % sk_id)
+			elif str(c["pattern"]) == "roar":
+				_check(is_equal_approx(view._last_motion_duration, 0.30), "vfx battle %s: roar 0.30s" % sk_id)
+			elif str(c["pattern"]) == "cast":
+				_check(is_equal_approx(view._last_motion_duration, 0.16), "vfx battle %s: cast 0.16s" % sk_id)
+			# 피격 대상에게 넉백이 걸렸다(살아있는 경우)
+			for ei in range(target_count):
+				var ev = b.enemies[ei].get("view")
+				if ev != null and is_instance_valid(ev) and int(b.enemies[ei]["mon"].get("hp", 0)) > 0:
+					_eq_str(str(ev._motion_pattern), "knockback", "vfx battle %s: enemy %d knockback" % [sk_id, ei])
+		# 흔들림: hit_feel.<shape>.shake × (유리 상성이면 1.4)
+		var el := str(sk.get("el", "neutral"))
+		var any_super := false
+		for i in range(target_count):
+			var e_el := str(GameData.get_species(int(b.enemies[i]["mon"].get("speciesId", 1))).get("el", "neutral"))
+			if GameData.element_multiplier(el, e_el) > 1.1:
+				any_super = true
+		var feel: Dictionary = GameData.get_hit_feel(str(c["shape"]))
+		var expect_shake := float(feel.get("shake", 0.0)) * (1.4 if any_super else 1.0)
+		_check(is_equal_approx(b._shake, expect_shake), "vfx battle %s: shake %.2f == %.2f" % [sk_id, b._shake, expect_shake])
+		_check(is_equal_approx(float(feel.get("knockback", 0.0)), 3.0 if (str(c["shape"]) == "bolt" or str(c["shape"]) == "strike") else 2.0), "vfx battle %s: knockback preset" % sk_id)
+		# 히트스톱 계산: hit_feel.hitstop + 유리 0.02, 상한 0.12 · 헤드리스에선 지연 0(동기 유지)
+		var hs: float = b._hitstop_seconds(str(c["shape"]), any_super)
+		var expect_hs := clampf(float(feel.get("hitstop", 0.0)) + (0.02 if any_super else 0.0), 0.0, 0.12)
+		_check(is_equal_approx(hs, expect_hs), "vfx battle %s: hitstop calc %.3f == %.3f" % [sk_id, hs, expect_hs])
+		_check(not b._fx_realtime(), "vfx battle %s: headless keeps synchronous flow (no delay)" % sk_id)
+		b.free()
+		await get_tree().process_frame
+	# 히트스톱 상한 0.12 · 턴제 전용
+	var b2 := _new_battle_fixed(1, 1, 12)
+	_check(is_equal_approx(b2._hitstop_seconds("burst", true), 0.07), "hitstop: burst 0.05 + super 0.02 = 0.07")
+	_check(is_equal_approx(b2._hitstop_seconds("bolt", false), 0.03), "hitstop: bolt 0.03")
+	_check(is_equal_approx(b2._hitstop_seconds("blizzard", false), 0.03), "hitstop: unknown shape falls back to bolt feel 0.03")
+	b2.free()
+	await get_tree().process_frame

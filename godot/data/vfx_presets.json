@@ -1,0 +1,209 @@
+{
+  "meta": {
+    "version": 1,
+    "source": "SPECIES_COMBAT_DESIGN §3",
+    "note": "모양 5종 × 속성 9종. main 색은 elements.json color에서 파생하고, skills.json의 shape 태그로 조합을 고른다."
+  },
+  "fallback_shape": "bolt",
+  "tint_recipe": {
+    "light": {
+      "lerp_to": "#ffffff",
+      "amount": 0.55
+    },
+    "dark": {
+      "lerp_to": "#000000",
+      "amount": 0.35
+    }
+  },
+  "shapes": {
+    "bolt": {
+      "label": "탄",
+      "desc": "단일 원거리 발사체 + 명중 스파크",
+      "target": "single",
+      "life": 0.2,
+      "defense_life": 0.18,
+      "layers": [
+        {
+          "type": "projectile",
+          "width": 2.6,
+          "length": 14.0,
+          "tail": 16.0
+        },
+        {
+          "type": "impact_spark",
+          "spokes": 4,
+          "radius": 12.0,
+          "life": 0.14
+        },
+        {
+          "type": "impact_ring",
+          "from": 10.0,
+          "to": 22.0,
+          "life": 0.18
+        }
+      ]
+    },
+    "strike": {
+      "label": "타격",
+      "desc": "단일 접촉 타격",
+      "target": "single",
+      "life": 0.14,
+      "defense_life": 0.12,
+      "layers": [
+        {
+          "type": "arc_slash",
+          "length": 22.0,
+          "width": 3.0,
+          "angle": 45.0,
+          "life": 0.12
+        },
+        {
+          "type": "impact_star",
+          "spokes": 6,
+          "radius": 14.0,
+          "life": 0.1
+        }
+      ]
+    },
+    "burst": {
+      "label": "폭발",
+      "desc": "광역 순간 폭발",
+      "target": "all",
+      "life": 0.3,
+      "defense_life": 0.26,
+      "layers": [
+        {
+          "type": "burst_spikes",
+          "spokes": 8,
+          "length": 16.0,
+          "life": 0.14
+        },
+        {
+          "type": "burst_core",
+          "from": 6.0,
+          "to": 20.0,
+          "life": 0.2
+        },
+        {
+          "type": "spread_ring",
+          "from": 14.0,
+          "to": 34.0,
+          "life": 0.3
+        }
+      ]
+    },
+    "wave": {
+      "label": "파동",
+      "desc": "광역 확산 파동",
+      "target": "all",
+      "life": 0.36,
+      "defense_life": 0.32,
+      "layers": [
+        {
+          "type": "outer_ring",
+          "width": 3.0,
+          "from": 0.5,
+          "to": 1.0,
+          "max_radius": 70.0,
+          "life": 0.36
+        },
+        {
+          "type": "inner_ring",
+          "width": 1.6,
+          "from": 0.4,
+          "to": 0.85,
+          "max_radius": 52.0,
+          "life": 0.3
+        },
+        {
+          "type": "target_ring",
+          "radius": 62.0,
+          "life": 0.42
+        }
+      ]
+    },
+    "field": {
+      "label": "장판",
+      "desc": "광역 장악(회오리·장판·눈보라·숨결)",
+      "target": "all",
+      "life": 0.55,
+      "defense_life": 0.45,
+      "layers": [
+        {
+          "type": "zone",
+          "width": 96.0,
+          "height": 46.0,
+          "alpha": 0.16,
+          "life": 0.55
+        },
+        {
+          "type": "particles",
+          "count": 10,
+          "life": 0.5
+        },
+        {
+          "type": "pulse_ring",
+          "from": 20.0,
+          "to": 48.0,
+          "life": 0.4
+        }
+      ]
+    }
+  },
+  "elements": {
+    "neutral": {
+      "main": "#7d8590",
+      "light": "#c5c8cd",
+      "dark": "#51565e",
+      "particle": "dot"
+    },
+    "grass": {
+      "main": "#3c9445",
+      "light": "#a7cfab",
+      "dark": "#27602d",
+      "particle": "leaf"
+    },
+    "fire": {
+      "main": "#d94a2b",
+      "light": "#eeaea0",
+      "dark": "#8d301c",
+      "particle": "ember"
+    },
+    "water": {
+      "main": "#2c74c7",
+      "light": "#a0c0e6",
+      "dark": "#1d4b81",
+      "particle": "drop"
+    },
+    "electric": {
+      "main": "#c49300",
+      "light": "#e4ce8c",
+      "dark": "#7f6000",
+      "particle": "spark"
+    },
+    "ground": {
+      "main": "#8f6338",
+      "light": "#cdb9a5",
+      "dark": "#5d4024",
+      "particle": "shard"
+    },
+    "ice": {
+      "main": "#3ba3c4",
+      "light": "#a7d6e4",
+      "dark": "#266a7f",
+      "particle": "crystal"
+    },
+    "dark": {
+      "main": "#5a3478",
+      "light": "#b5a4c2",
+      "dark": "#3b224e",
+      "particle": "wisp"
+    },
+    "dragon": {
+      "main": "#a82868",
+      "light": "#d89ebb",
+      "dark": "#6d1a44",
+      "particle": "star"
+    }
+  }
+}

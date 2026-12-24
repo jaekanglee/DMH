@@ -1,0 +1,112 @@
+{
+  "meta": {
+    "version": 1,
+    "source": "SPECIES_COMBAT_DESIGN §4",
+    "note": "1장 도트 트윈 모션 4패턴과 타격감 파라미터. 시간 단위는 초(1x 기준), 거리 단위는 무대 로컬 px."
+  },
+  "motions": {
+    "lunge": {
+      "anticipation": 3.0,
+      "anticipation_time": 0.02,
+      "forward_time": 0.07,
+      "return_time": 0.05
+    },
+    "cast": {
+      "back": 2.0,
+      "lift": 2.0,
+      "back_time": 0.05,
+      "recoil": 4.0,
+      "recoil_time": 0.06,
+      "return_time": 0.05
+    },
+    "jump": {
+      "height": 8.0,
+      "rise_time": 0.07,
+      "fall_time": 0.07,
+      "squash_x": 1.06,
+      "squash_y": 0.92,
+      "squash_time": 0.04
+    },
+    "roar": {
+      "back": 3.0,
+      "back_time": 0.06,
+      "forward": 5.0,
+      "scale": 1.08,
+      "forward_time": 0.08,
+      "vibrate": 1.5,
+      "vibrate_count": 2,
+      "vibrate_time": 0.08
+    }
+  },
+  "shape_motion": {
+    "bolt": "cast",
+    "strike": "lunge",
+    "burst": "jump",
+    "wave": "cast",
+    "field": "roar"
+  },
+  "action_motion": {
+    "ally_skill": "shape_motion",
+    "enemy_attack": {
+      "pattern": "lunge",
+      "distance": 20.0,
+      "total_time": 0.12,
+      "dir": -1.0
+    },
+    "ult_participant": {
+      "pattern": "lunge",
+      "distance": 28.0,
+      "total_time": 0.2
+    },
+    "defense_single": "cast",
+    "defense_aoe": {
+      "pattern": "jump",
+      "height": 4.0,
+      "total_time": 0.18
+    },
+    "defense_command": "roar"
+  },
+  "hit_feel": {
+    "bolt": {
+      "shake": 1.4,
+      "hitstop": 0.03,
+      "flash": 0.16,
+      "knockback": 3.0
+    },
+    "strike": {
+      "shake": 2.0,
+      "hitstop": 0.04,
+      "flash": 0.16,
+      "knockback": 3.0
+    },
+    "burst": {
+      "shake": 3.4,
+      "hitstop": 0.05,
+      "flash": 0.18,
+      "knockback": 2.0
+    },
+    "wave": {
+      "shake": 2.6,
+      "hitstop": 0.05,
+      "flash": 0.18,
+      "knockback": 2.0
+    },
+    "field": {
+      "shake": 2.2,
+      "hitstop": 0.04,
+      "flash": 0.18,
+      "knockback": 2.0
+    }
+  },
+  "modifiers": {
+    "super_effective_shake": 1.4,
+    "super_effective_hitstop": 0.02,
+    "ult_shake": 6.5,
+    "ult_hitstop": 0.12,
+    "enemy_attack_shake": 1.6,
+    "defense_hit_shake": 1.2,
+    "command_shake": 2.5,
+    "max_hitstop": 0.12,
+    "hitstop_turn_only": true
+  }
+}

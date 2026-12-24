@@ -26,6 +26,7 @@ signal battle_finished(result: Dictionary)
 
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const UnitViewScript := preload("res://scripts/battle/unit_view.gd")
+const VfxPlayerScript := preload("res://scripts/battle/vfx_player.gd")
 const UiKit := preload("res://scripts/ui/ui_style.gd")
 
 const BG_PATH := "res://assets/sprites/battle_bg.png"
@@ -98,6 +99,9 @@ var _stage: Node2D = null
 var _fx_layer: Control = null
 var _ui_root: Control = null
 var _shake: float = 0.0
+## 3층 타격감: 히트스톱 남은 시간(초, 실제 시간)과 스킬 연출 중 입력 잠금.
+var _hitstop_t: float = 0.0
+var _skill_busy: bool = false
 var _gauge_label: Label = null
 var _gauge_bar: ProgressBar = null
 var _toast_panel: Control = null
@@ -529,6 +533,8 @@ func _trigger_ally_skill(sk_id: String) -> void:
 	## 1마리뿐이면 번거로운 탭 없이 즉시 그 1마리에게 발동한다.
 	## 범위(aoe) 스킬: 누르면 대상 지정 없이 즉시 전체 생존 적을 공격한다.
 	## 현재 턴인 아군(current_idx)만 행동할 수 있다.
+	if _skill_busy or _hitstop_t > 0.0:
+		return
 	if phase != "combat" or turn_side != "player" or current_side != "ally" or finished:
 		return
 	var idx := current_idx
@@ -559,18 +565,29 @@ func _trigger_ally_skill(sk_id: String) -> void:
 
 
 func _apply_ally_skill(u: Dictionary, sk_id: String, sk: Dictionary, target_idxs: Array[int]) -> void:
-	## 아군 스킬 1회 발동: 쿨타임 설정 → 대상별 피해·연출 → 승패 확인 → 현재 턴 소모(AV 다음 유닛).
+	## 아군 스킬 1회 발동: 쿨타임 설정 → 피해 확정(즉시) → 2층 VFX·3층 모션 → 타격감 → 승패 확인 → 턴 소모.
+	## 피해 수치는 호출 안에서 즉시 확정되고, 화면 표시(투사체 도착·플래시·팝업·흔들림·히트스톱)만
+	## 타격 순간에 맞춰 낸다(SPECIES_COMBAT_DESIGN §3.4·§4.5).
+	## 헤드리스(테스트/CI)에서는 지연·히트스톱 없이 즉시 처리해 기존 동기 흐름과 100% 같다.
 	var mon: Dictionary = u["mon"]
 	u["cds"][sk_id] = BattleRules.skill_cooldown_for(sk)
 	var view = u.get("view")
-	if view != null and is_instance_valid(view):
-		view.lunge(Vector2(20.0, 0.0), 0.11 / float(speed))
 	var kind := str(sk.get("kind", "single"))
-	party_gauge = minf(_gauge_max(), party_gauge + _gauge_gain(kind))
 	var el := str(sk.get("el", "neutral"))
 	var col := _el_color(el)
 	var power := float(sk.get("power", 20))
+	var shape := VfxPlayerScript.resolve_shape(str(sk.get("shape", "")))
+	var pattern := _motion_pattern_for(shape)
+	var spd := float(speed)
 
+	# 3층 모션 + 2층 VFX 시작(시전 순간). 투사체는 여기서부터 실제로 날아간다.
+	if view != null and is_instance_valid(view):
+		view.play_motion(pattern, 1.0, spd, _motion_distance_for(pattern, shape))
+	party_gauge = minf(_gauge_max(), party_gauge + _gauge_gain(kind))
+
+	var infos: Array[Dictionary] = []
+	var fx_targets: Array[Vector2] = []
+	var any_super := false
 	if kind == "aoe":
 		for ei in target_idxs:
 			if ei < 0 or ei >= enemies.size():
@@ -581,15 +598,11 @@ func _apply_ally_skill(u: Dictionary, sk_id: String, sk: Dictionary, target_idxs
 			var res := BattleRules.do_side_dmg(mon, e["mon"], power, el)
 			var dmg: int = int(res["dmg"])
 			e["mon"]["hp"] = maxi(0, int(e["mon"].get("hp", 0)) - dmg)
-			var ev = e.get("view")
-			if ev != null and is_instance_valid(ev):
-				ev.flash(0.22 / float(speed))
-				ev.refresh_hp()
-				if int(e["mon"].get("hp", 0)) <= 0:
-					ev.visible = false
-			_popup(Vector2(e["x"], e["y"] - 26.0), "%d%s" % [dmg, "!" if float(res["mult"]) > 1.1 else ""], col, 0.85, 13)
-			_ring_fx(Vector2(e["x"], e["y"]), 62.0, col, 0.42 / float(speed))
-		_shake = maxf(_shake, 3.2)
+			var mult := float(res["mult"])
+			var is_super := mult > 1.1
+			any_super = any_super or is_super
+			infos.append({"e": e, "dmg": dmg, "mult": mult, "el": el, "col": col, "text": "%d%s" % [dmg, "!" if is_super else ""]})
+			fx_targets.append(Vector2(e["x"], e["y"]))
 	else:
 		var ei2: int = int(target_idxs[0]) if not target_idxs.is_empty() else -1
 		if ei2 < 0 or ei2 >= enemies.size():
@@ -598,16 +611,132 @@ func _apply_ally_skill(u: Dictionary, sk_id: String, sk: Dictionary, target_idxs
 		var res2 := BattleRules.do_side_dmg(mon, e2["mon"], power, el)
 		var dmg2: int = int(res2["dmg"])
 		e2["mon"]["hp"] = maxi(0, int(e2["mon"].get("hp", 0)) - dmg2)
-		var ev2 = e2.get("view")
-		if ev2 != null and is_instance_valid(ev2):
-			ev2.flash(0.2 / float(speed))
-			ev2.refresh_hp()
-			if int(e2["mon"].get("hp", 0)) <= 0:
-				ev2.visible = false
-		_popup(Vector2(e2["x"], e2["y"] - 26.0), "%d%s" % [dmg2, "!" if float(res2["mult"]) > 1.1 else ""], col, 0.85, 13)
-		_proj_fx(Vector2(u["x"], u["y"]), Vector2(e2["x"], e2["y"]), col, 0.26 / float(speed))
-		_shake = maxf(_shake, 2.6 if float(res2["mult"]) > 1.1 else 1.5)
+		var mult2 := float(res2["mult"])
+		var is_super2 := mult2 > 1.1
+		any_super = is_super2
+		infos.append({"e": e2, "dmg": dmg2, "mult": mult2, "el": el, "col": col, "text": "%d%s" % [dmg2, "!" if is_super2 else ""]})
+		fx_targets.append(Vector2(e2["x"], e2["y"]))
 
+	# 2층 VFX — 시전자 → 대상 좌표로 1회(모양·속성은 데이터).
+	VfxPlayerScript.play_skill(_fx_layer, sk, Vector2(u["x"], u["y"]), fx_targets, "turn", spd)
+
+	if _fx_realtime():
+		_skill_busy = true
+		var hit_delay := _hit_delay_for(shape) / spd
+		var hitstop_t := _hitstop_seconds(shape, any_super) / spd
+		if hit_delay <= 0.0:
+			_on_hit_feedback_timeout(u, infos, shape, any_super, hitstop_t)
+		else:
+			var timer := get_tree().create_timer(hit_delay, true)
+			timer.timeout.connect(_on_hit_feedback_timeout.bind(u, infos, shape, any_super, hitstop_t))
+		return
+
+	# 헤드리스/CI: 지연·히트스톱 0 — 기존과 완전히 같은 동기 흐름(회귀 0).
+	_play_hit_feedback(infos, shape, any_super)
+	_check_battle_outcome()
+	if finished:
+		return
+	_finish_unit_turn(u)
+
+
+# ---- 3층 타격감: 모션 선택 · 히트스톱 · 피드백 ----
+
+func _fx_realtime() -> bool:
+	## 표시 지연·히트스톱을 켤 환경인가. 헤드리스(테스트/CI)에서는 항상 false(동기 흐름 유지).
+	if not is_inside_tree():
+		return false
+	if DisplayServer.get_name() == "headless":
+		return false
+	return not GameData.motion_presets.is_empty()
+
+
+func _motion_pattern_for(shape: String) -> String:
+	var table: Dictionary = GameData.motion_presets.get("shape_motion", {})
+	return str(table.get(shape, "cast"))
+
+
+func _motion_distance_for(pattern: String, _shape: String) -> float:
+	## lunge 돌진 거리 D = strike 22px(현행 20 → 22 확장), jump 도약 높이 H = 프리셋(8px).
+	if pattern == "lunge":
+		return 22.0
+	if pattern == "jump":
+		var jm: Dictionary = GameData.motion_presets.get("motions", {}).get("jump", {})
+		return float(jm.get("height", 8.0))
+	return -1.0
+
+
+func _hit_delay_for(shape: String) -> float:
+	## 시전 → 임팩트까지 1x 기준 시간: bolt는 발사체 도착(0.14s), 나머지는 레이어 1 피크(0.05~0.06s).
+	return VfxPlayerScript.hit_time_for(shape, "turn")
+
+
+func _hitstop_seconds(shape: String, any_super: bool) -> float:
+	## 1x 기준 히트스톱 길이 — hit_feel.<shape>.hitstop + 유리 +0.02, 최대 0.12.
+	var mods: Dictionary = GameData.motion_presets.get("modifiers", {})
+	if not bool(mods.get("hitstop_turn_only", true)):
+		return 0.0
+	var feel: Dictionary = GameData.get_hit_feel(shape)
+	var hs := float(feel.get("hitstop", 0.04))
+	if any_super:
+		hs += float(mods.get("super_effective_hitstop", 0.02))
+	return clampf(hs, 0.0, float(mods.get("max_hitstop", 0.12)))
+
+
+func _flash_tint_for(el_id: String) -> Color:
+	## 2층 피격 플래시 틴트 = 속성 light × 2.0(기존 흰색 2.4 고정을 속성색으로 물들임).
+	var pal: Dictionary = GameData.get_element_palette(el_id)
+	var light: Color = Color.from_string(str(pal.get("light", "#ffffff")), Color.WHITE)
+	return Color(light.r * 2.0, light.g * 2.0, light.b * 2.0, 1.0)
+
+
+func _play_hit_feedback(infos: Array, shape: String, any_super: bool) -> void:
+	## 타격 순간: 화면 흔들림 · 피격 플래시(속성 light 틴트) · 피해 팝업 · 넉백.
+	var feel: Dictionary = GameData.get_hit_feel(shape)
+	var mods: Dictionary = GameData.motion_presets.get("modifiers", {})
+	var super_mult := float(mods.get("super_effective_shake", 1.4)) if any_super else 1.0
+	_shake = maxf(_shake, float(feel.get("shake", 1.5)) * super_mult)
+	var base_flash := float(feel.get("flash", 0.18))
+	var kb := float(feel.get("knockback", 3.0))
+	var spd := float(speed)
+	for raw in infos:
+		var info: Dictionary = raw
+		var e: Dictionary = info["e"]
+		var ev = e.get("view")
+		if ev != null and is_instance_valid(ev):
+			var fl := base_flash
+			if float(info.get("mult", 1.0)) > 1.1:
+				fl = maxf(fl, 0.20)
+			ev.flash(fl / spd, _flash_tint_for(str(info.get("el", "neutral"))))
+			ev.refresh_hp()
+			if int(e["mon"].get("hp", 0)) <= 0:
+				ev.visible = false
+			else:
+				ev.knockback(1.0, kb, spd)
+		_popup(Vector2(e["x"], e["y"] - 26.0), str(info.get("text", "")), info.get("col", Color.WHITE), 0.85, 13)
+
+
+func _on_hit_feedback_timeout(u: Dictionary, infos: Array, shape: String, any_super: bool, hitstop_t: float) -> void:
+	if not is_inside_tree() or finished:
+		_skill_busy = false
+		return
+	_play_hit_feedback(infos, shape, any_super)
+	if hitstop_t > 0.0:
+		_hitstop_t = hitstop_t
+		var timer := get_tree().create_timer(hitstop_t, true)
+		timer.timeout.connect(_on_hitstop_timeout.bind(u))
+	else:
+		_after_hitstop(u)
+
+
+func _on_hitstop_timeout(u: Dictionary) -> void:
+	_hitstop_t = 0.0
+	_after_hitstop(u)
+
+
+func _after_hitstop(u: Dictionary) -> void:
+	_skill_busy = false
+	if not is_inside_tree():
+		return
 	_check_battle_outcome()
 	if finished:
 		return
@@ -657,6 +786,8 @@ func _cancel_skill_target() -> void:
 
 func _target_skill_at(enemy_idx: int) -> void:
 	## skill_target 모드에서 지정한 적 1마리에게 단일 스킬 발동 → 쿨타임 + 현재 아군 턴 소모.
+	if _skill_busy or _hitstop_t > 0.0:
+		return
 	if phase != "skill_target" or finished:
 		return
 	if current_side != "ally" or current_idx < 0 or current_idx >= allies.size():
@@ -684,7 +815,8 @@ func _target_skill_at(enemy_idx: int) -> void:
 
 func _process(delta: float) -> void:
 	if _shake > 0.0:
-		_shake = maxf(0.0, _shake - delta * 16.0)
+		## 2x 배속에서도 흔들림 감쇠 체감이 같도록 speed를 곱한다(§4.5).
+		_shake = maxf(0.0, _shake - delta * 16.0 * float(speed))
 		if _shake > 0.2:
 			_stage.position = Vector2((randf() - 0.5) * _shake * 3.0, (randf() - 0.5) * _shake * 3.0)
 		else:
@@ -720,11 +852,20 @@ func _process(delta: float) -> void:
 		targets = [BattleRules.pick_enemy_target_idx(allies, _enemy_target_roll())]
 	var ev = actor.get("view")
 	if ev != null and is_instance_valid(ev):
-		ev.lunge(Vector2(-20.0, 0.0), 0.1 / float(speed))
+		## 적 공격: lunge(pattern), dir -1, D 20px, 총 0.12s (§4.3 action_motion.enemy_attack).
+		var am: Dictionary = GameData.motion_presets.get("action_motion", {}).get("enemy_attack", {})
+		var e_pat := str(am.get("pattern", "lunge"))
+		var e_dist := float(am.get("distance", 20.0))
+		var e_total := float(am.get("total_time", 0.12))
+		var e_dir := float(am.get("dir", -1.0))
+		ev.play_motion(e_pat, e_dir, float(speed), e_dist, e_total)
 	var el := str(sk.get("el", "neutral"))
 	_popup(Vector2(actor["x"], actor["y"] - 30.0), str(sk.get("name", "")), _el_color(el), 0.8, 11)
+	var fx_targets: Array[Vector2] = []
 	for ti in targets:
 		_apply_enemy_hit(actor, allies[ti], float(sk.get("power", 20)) * ENEMY_SKILL_POWER_MULT, el)
+		fx_targets.append(Vector2(allies[ti]["x"], allies[ti]["y"]))
+	VfxPlayerScript.play_skill(_fx_layer, sk, Vector2(actor["x"], actor["y"]), fx_targets, "turn", float(speed))
 	party_gauge = minf(_gauge_max(), party_gauge + _gauge_gain("hit"))
 	_shake = maxf(_shake, 2.6 if targets.size() > 1 else 1.6)
 	_check_battle_outcome()
@@ -761,7 +902,8 @@ func _apply_enemy_hit(actor: Dictionary, target: Dictionary, power: float, el: S
 		if int(target["mon"].get("hp", 0)) <= 0:
 			tv.visible = false
 			tv.set_turn_indicator("none")
-	_proj_fx(Vector2(actor["x"], actor["y"]), Vector2(target["x"], target["y"]), _el_color(el), 0.24 / float(speed))
+		else:
+			tv.knockback(-1.0, 3.0, float(speed))
 	_popup(Vector2(target["x"], target["y"] - 22.0), str(dmg), Color("#ff9b9b"), 0.65, 13)
 
 
@@ -903,6 +1045,8 @@ func _on_ball_button_pressed() -> void:
 
 func _enter_ball_select() -> void:
 	## 별빛볼 대상 지정 모드 — 아군 턴 · 볼 1개 이상 · 생존 적 있을 때만 진입. 턴·볼은 소모하지 않는다.
+	if _skill_busy or _hitstop_t > 0.0:
+		return
 	if not _can_enter_ball_select():
 		if phase == "combat" and not finished and turn_side == "player" and current_side == "ally" and int(GameState.bag.get("ball", 0)) <= 0:
 			_toast("별빛볼이 없어요!")
@@ -1021,6 +1165,8 @@ func _throw_ball_at(enemy_idx: int) -> void:
 # ---- 합동 궁극기 (index.html fireFusionUltimate / resolveFusionUlt) ----
 
 func _enter_ult_select() -> void:
+	if _skill_busy or _hitstop_t > 0.0:
+		return
 	if phase != "combat" or party_gauge < _gauge_max() or finished:
 		return
 	ult_picked.clear()
@@ -1057,6 +1203,8 @@ func _fire_ult_all() -> void:
 
 
 func _fire_ult(indices: Array) -> void:
+	if _skill_busy or _hitstop_t > 0.0:
+		return
 	if party_gauge < _gauge_max() or finished:
 		return
 	var selected: Array[Dictionary] = []
@@ -1080,10 +1228,14 @@ func _fire_ult(indices: Array) -> void:
 	party_gauge = 0.0
 	phase = "combat"
 	_show_ult_banner(ult)
+	var um: Dictionary = GameData.motion_presets.get("action_motion", {}).get("ult_participant", {})
+	var u_pat := str(um.get("pattern", "lunge"))
+	var u_dist := float(um.get("distance", 28.0))
+	var u_total := float(um.get("total_time", 0.20))
 	for u in selected:
 		var v = u.get("view")
 		if v != null and is_instance_valid(v):
-			v.lunge(Vector2(28.0, 0.0), 0.2)
+			v.play_motion(u_pat, 1.0, float(speed), u_dist, u_total)
 
 	var ud: Dictionary = GameData.fusion_ults.get("ultDamage", {})
 	var power_base := float(ud.get("powerBase", 45))
@@ -1108,7 +1260,7 @@ func _fire_ult(indices: Array) -> void:
 		e["mon"]["hp"] = maxi(0, int(e["mon"].get("hp", 0)) - dmg)
 		var ev = e.get("view")
 		if ev != null and is_instance_valid(ev):
-			ev.flash(0.42)
+			ev.flash(0.42 / float(speed))
 			ev.refresh_hp()
 			if int(e["mon"].get("hp", 0)) <= 0:
 				ev.visible = false
@@ -2023,20 +2175,6 @@ func _popup(pos: Vector2, text: String, col: Color, life: float = 0.85, font_siz
 	tw.tween_property(label, "position:y", label.position.y - 24.0, life).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(label, "modulate:a", 0.0, life * 0.45).set_delay(life * 0.55)
 	tw.tween_callback(label.queue_free)
-
-
-func _proj_fx(from: Vector2, to: Vector2, col: Color, life: float = 0.24) -> void:
-	var line := Line2D.new()
-	line.points = PackedVector2Array([from, to])
-	line.width = 3.0
-	line.default_color = col
-	line.begin_cap_mode = Line2D.LINE_CAP_ROUND
-	line.end_cap_mode = Line2D.LINE_CAP_ROUND
-	_fx_layer.add_child(line)
-	line.modulate = Color(1.0, 1.0, 1.0, 0.95)
-	var tw := create_tween()
-	tw.tween_property(line, "modulate:a", 0.0, maxf(0.06, life))
-	tw.tween_callback(line.queue_free)
 
 
 func _ring_fx(center: Vector2, radius: float, col: Color, life: float = 0.4) -> void:
