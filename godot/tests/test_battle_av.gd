@@ -63,6 +63,9 @@ func _restore_save() -> void:
 
 
 func _main() -> void:
+	## 전투 난수(피해 변동·포획 확률·적 표적)를 고정 시드로 재현 가능하게 한다.
+	## (포획 성공/실패 확률에 따라 일부 흐름 테스트의 반복 횟수가 달라지므로 고정한다)
+	seed(20261224)
 	await get_tree().process_frame
 	print("=== BattleRules AV unit tests ===")
 	_test_initial_av()
@@ -91,6 +94,16 @@ func _main() -> void:
 	await _test_battle_victory()
 	await _test_battle_defeat()
 	await _test_battle_flee()
+	print("=== Roles / formation / single-target tests ===")
+	_test_roles_data()
+	_test_formation_slot_geometry()
+	_test_enemy_target_weights()
+	await _test_deploy_formation()
+	await _test_skill_target_mode()
+	await _test_single_skill_last_enemy_immediate()
+	await _test_aoe_skill_immediate()
+	await _test_enemy_ai_targets_front_tank()
+	_test_formation_layout_bounds()
 
 	_restore_save()
 	print("=== RESULT: PASS=%d FAIL=%d ===" % [passed, failed])
@@ -378,6 +391,15 @@ func _advance_turn_direct(b: Control) -> void:
 	b._finish_unit_turn(b.current_unit)
 
 
+func _cast_skill(b: Control, sk_id: String) -> void:
+	## 스킬 1회 발동(기존 흐름 테스트용). 단일 스킬이라 skill_target이 뜨면 첫 생존 적을 골라 확정한다.
+	b._trigger_ally_skill(sk_id)
+	if str(b.phase) == "skill_target":
+		var living: Array[int] = b._living_enemy_idxs()
+		if not living.is_empty():
+			b._target_skill_at(living[0])
+
+
 func _test_battle_start_and_timeline() -> void:
 	var b := _new_battle()
 	_eq_str(str(b.phase), "combat", "battle enters combat")
@@ -571,7 +593,7 @@ func _test_battle_cooldown_ticks_on_own_turn() -> void:
 	for e in b.enemies:
 		e["mon"]["hp"] = 9999
 		e["mon"]["maxHp"] = 9999
-	b._trigger_ally_skill(sk_id)
+	_cast_skill(b, sk_id)
 	_eq_int(int(u["cds"].get(sk_id, -1)), expected_cd, "skill cooldown set on use")
 	_eq_int(b.selected_ally, b.current_idx if b.current_side == "ally" else -1, "selected_ally follows new current actor")
 	# 다른 유닛들의 턴을 거쳐 같은 유닛이 다시 현재가 될 때까지
@@ -1042,7 +1064,7 @@ func _test_battle_victory() -> void:
 				if int(e["mon"]["hp"]) > 0:
 					living_before += 1
 					e["mon"]["hp"] = 1  # 빠른 승리 유도
-			b._trigger_ally_skill(sk_id)
+			_cast_skill(b, sk_id)
 			var living_after := 0
 			for e in b.enemies:
 				if int(e["mon"]["hp"]) > 0:
@@ -1109,3 +1131,597 @@ func _test_battle_flee() -> void:
 	_eq_str(str(result_holder["result"]), "flee", "battle_finished flee emitted")
 	b.free()
 	await get_tree().process_frame
+
+
+# ---- PR #12: 포지션(role) · 진형 편성(앞열/후열) · 단일 스킬 대상 지정 ----
+
+
+func _test_roles_data() -> void:
+	var expected := {1: "ranged", 2: "tank", 3: "tank", 4: "ranged", 5: "support", 6: "tank",
+		7: "support", 8: "ranged", 9: "support", 10: "ranged", 11: "ranged", 12: "ranged"}
+	var counts := {"tank": 0, "ranged": 0, "support": 0}
+	_eq_int(GameData.species_count(), 12, "role: 12 species loaded")
+	for sid in range(1, 13):
+		var role := str(expected[sid])
+		var sp: Dictionary = GameData.get_species(sid)
+		_eq_str(str(sp.get("role", "")), role, "role: species %d has role %s in species.json" % [sid, role])
+		_eq_str(BattleRules.get_role(sid), role, "role: get_role(%d) == %s" % [sid, role])
+		_eq_str(BattleRules.get_role({"speciesId": sid}), role, "role: get_role(mon speciesId %d) == %s" % [sid, role])
+		_eq_str(BattleRules.preferred_row(role), "front" if role == "tank" else "back", "role: preferred_row(%s)" % role)
+		_eq_str(BattleRules.role_label(role), {"tank": "탱커", "ranged": "원딜", "support": "서포터"}[role], "role: label for %s" % role)
+		counts[role] = int(counts[role]) + 1
+	_eq_int(int(counts["tank"]), 3, "role: 3 tanks")
+	_eq_int(int(counts["ranged"]), 6, "role: 6 ranged")
+	_eq_int(int(counts["support"]), 3, "role: 3 supports")
+	_eq_str(BattleRules.role_label("bogus"), "원딜", "role: unknown label falls back to 원딜")
+	_eq_str(BattleRules.get_role(999), "ranged", "role: unknown species falls back to ranged")
+	_eq_str(BattleRules.get_role({}), "ranged", "role: empty mon falls back to ranged")
+	_eq_str(BattleRules.preferred_row("support"), "back", "role: support preferred back")
+	# 진형 피해 배율: 앞열 탱커만 -12%
+	_check(is_equal_approx(BattleRules.row_damage_taken_mult("front", "tank"), 0.88), "role: front tank takes 0.88x")
+	_check(is_equal_approx(BattleRules.row_damage_taken_mult("front", "ranged"), 1.0), "role: front ranged takes 1.0x")
+	_check(is_equal_approx(BattleRules.row_damage_taken_mult("front", "support"), 1.0), "role: front support takes 1.0x")
+	_check(is_equal_approx(BattleRules.row_damage_taken_mult("back", "tank"), 1.0), "role: back tank takes 1.0x")
+	_check(is_equal_approx(BattleRules.row_damage_taken_mult("back", "ranged"), 1.0), "role: back ranged takes 1.0x")
+	_eq_int(BattleRules.enemy_hit_damage(100, {"mon": {"speciesId": 2}, "row": "front"}), 88, "role: enemy_hit_damage front tank 100 -> 88")
+	_eq_int(BattleRules.enemy_hit_damage(100, {"mon": {"speciesId": 1}, "row": "front"}), 100, "role: enemy_hit_damage front ranged 100 -> 100")
+	_eq_int(BattleRules.enemy_hit_damage(100, {"mon": {"speciesId": 5}, "row": "back"}), 100, "role: enemy_hit_damage back support 100 -> 100")
+	_eq_int(BattleRules.enemy_hit_damage(1, {"mon": {"speciesId": 2}, "row": "front"}), 1, "role: enemy_hit_damage never below 1")
+
+
+func _test_formation_slot_geometry() -> void:
+	_eq_int(BattleRules.FORMATION_SLOT_COUNT, 5, "formation: 5 slots")
+	_eq_int(BattleRules.FRONT_SLOT_COUNT, 2, "formation: 2 front slots")
+	for slot in range(5):
+		var want := "front" if slot < 2 else "back"
+		_eq_str(BattleRules.slot_row(slot), want, "formation: slot %d row %s" % [slot, want])
+	_check(BattleRules.slot_matches_role(0, "tank") and BattleRules.slot_matches_role(1, "tank"), "formation: tank matches front slots")
+	_check(not BattleRules.slot_matches_role(2, "tank"), "formation: tank does not match back slot")
+	_check(BattleRules.slot_matches_role(2, "ranged") and BattleRules.slot_matches_role(4, "support"), "formation: ranged/support match back slots")
+	_check(not BattleRules.slot_matches_role(0, "ranged"), "formation: ranged does not match front slot")
+	for slot in range(5):
+		var a := BattleRules.formation_slot_lp("ally", slot)
+		var e := BattleRules.formation_slot_lp("enemy", slot)
+		_check(is_equal_approx(a.x + e.x, 160.0) and is_equal_approx(a.y, e.y), "formation: enemy slot %d mirrors ally x" % slot)
+	# 아군 앞열은 후열보다 적 쪽(오른쪽), 적군 앞열은 아군 쪽(왼쪽)
+	_check(BattleRules.formation_slot_lp("ally", 0).x > BattleRules.formation_slot_lp("ally", 2).x, "formation: ally front x > back x")
+	_check(BattleRules.formation_slot_lp("enemy", 0).x < BattleRules.formation_slot_lp("enemy", 2).x, "formation: enemy front x < back x")
+
+
+func _make_weight_unit(role_sid: int, row: String, hp: int = 100) -> Dictionary:
+	return {"mon": {"speciesId": role_sid, "hp": hp, "maxHp": maxi(1, hp)}, "row": row}
+
+
+func _test_enemy_target_weights() -> void:
+	var tank := _make_weight_unit(2, "front")
+	var front_ranged := _make_weight_unit(1, "front")
+	var back_ranged := _make_weight_unit(4, "back")
+	var back_support := _make_weight_unit(5, "back")
+	_check(is_equal_approx(BattleRules.enemy_target_weight(tank), 2.0), "target: front tank weight 2.0")
+	_check(is_equal_approx(BattleRules.enemy_target_weight(front_ranged), 1.5), "target: front non-tank weight 1.5")
+	_check(is_equal_approx(BattleRules.enemy_target_weight(back_ranged), 1.0), "target: back ranged weight 1.0")
+	_check(is_equal_approx(BattleRules.enemy_target_weight(back_support), 1.0), "target: back support weight 1.0")
+	var no_row := {"mon": {"speciesId": 2, "hp": 10}}
+	_check(is_equal_approx(BattleRules.enemy_target_weight(no_row), 2.0), "target: missing row uses preferred row (tank front)")
+	# 총 가중치 5.5: tank [0,2) / front_ranged [2,3.5) / back_ranged [3.5,4.5) / back_support [4.5,5.5)
+	var units := [tank, front_ranged, back_ranged, back_support]
+	_eq_int(BattleRules.pick_enemy_target_idx(units, 0.0), 0, "target: roll 0.0 -> front tank")
+	_eq_int(BattleRules.pick_enemy_target_idx(units, 0.35), 0, "target: roll 0.35 -> front tank")
+	_eq_int(BattleRules.pick_enemy_target_idx(units, 0.363), 0, "target: tank share 36.4% includes 0.363")
+	_eq_int(BattleRules.pick_enemy_target_idx(units, 0.37), 1, "target: roll 0.37 -> front non-tank")
+	_eq_int(BattleRules.pick_enemy_target_idx(units, 0.70), 2, "target: roll 0.70 -> back ranged")
+	_eq_int(BattleRules.pick_enemy_target_idx(units, 0.99), 3, "target: roll 0.99 -> back support")
+	# 사망자 제외
+	tank["mon"]["hp"] = 0
+	_eq_int(BattleRules.pick_enemy_target_idx(units, 0.0), 1, "target: dead front tank excluded -> front non-tank")
+	for u in units:
+		u["mon"]["hp"] = 0
+	_eq_int(BattleRules.pick_enemy_target_idx(units, 0.5), -1, "target: all dead -> -1")
+	_eq_int(BattleRules.pick_enemy_target_idx([], 0.5), -1, "target: empty -> -1")
+
+
+func _collect_label_texts(root: Node) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Label:
+			parts.append((n as Label).text)
+		if n is Button:
+			parts.append((n as Button).text)
+		for c in n.get_children():
+			stack.append(c)
+	return "\n".join(parts)
+
+
+func _new_deploy_battle(species_ids: Array, level: int = 12) -> Control:
+	## 씬을 add_child 하는 순간 _ready → _start_wild_battle 로 deploy + 자동 편성이 끝난 상태.
+	GameState.new_game()
+	for sid in species_ids:
+		GameState.add_mon(BattleRules.make_mon(int(sid), level))
+	var b = BattleScene.instantiate()
+	b.tile_type = "g"
+	get_tree().root.add_child(b)
+	return b
+
+
+func _test_deploy_formation() -> void:
+	# 탱커 2 + 원딜 2 + 서포터 1 자동 배치
+	var b := _new_deploy_battle([2, 1, 5, 3, 8], 12)
+	_eq_str(str(b.phase), "deploy", "deploy: starts in deploy phase")
+	_eq_int(b._filled_slot_count(), 5, "deploy: auto fills 5 slots")
+	_eq_int(b.formation_slots[0], 0, "deploy: auto tank #1 -> front slot 0")
+	_eq_int(b.formation_slots[1], 3, "deploy: auto tank #2 -> front slot 1")
+	_eq_int(b.formation_slots[2], 1, "deploy: auto ranged -> back slot 0")
+	_eq_int(b.formation_slots[3], 2, "deploy: auto support -> back slot 1")
+	_eq_int(b.formation_slots[4], 4, "deploy: auto ranged #2 -> back slot 2")
+	_eq_int(b.picked_idxs.size(), 5, "deploy: picked_idxs synced to 5")
+	for slot in range(5):
+		var p_idx: int = b.formation_slots[slot]
+		var role := BattleRules.get_role(GameState.party[p_idx])
+		_check(BattleRules.slot_matches_role(slot, role), "deploy: auto slot %d matches role %s" % [slot, role])
+	# UI: 포메이션 박스/슬롯/역할 배지/포지션 일치 문구
+	_check(b._ui_root.find_child("FormationBox", true, false) != null, "deploy UI: FormationBox exists")
+	_check(b._ui_root.find_child("FrontSlotRow", true, false) != null, "deploy UI: front slot row exists")
+	_check(b._ui_root.find_child("BackSlotRow", true, false) != null, "deploy UI: back slot row exists")
+	for slot in range(5):
+		_check(b._ui_root.find_child("FormationSlot%d" % slot, true, false) != null, "deploy UI: FormationSlot%d exists" % slot)
+	var texts := _collect_label_texts(b._ui_root)
+	for word in ["탱커", "원딜", "서포터", "포지션 일치", "앞열", "후열"]:
+		_check(texts.contains(word), "deploy UI: contains label '%s'" % word)
+	# 슬롯 탭 = 빼기
+	b._on_formation_slot_pressed(0)
+	_eq_int(b.formation_slots[0], -1, "deploy: tapping front slot removes its mon")
+	_eq_int(b._filled_slot_count(), 4, "deploy: filled count 4 after removal")
+	_check(not b.picked_idxs.has(0), "deploy: removed mon out of picked_idxs")
+	# 보유 카드 탭 = 추천 진형에 다시 넣기
+	b._toggle_pick(0)
+	_eq_int(b.formation_slots[0], 0, "deploy: roster tap re-places tank into front slot 0")
+	_eq_int(b._filled_slot_count(), 5, "deploy: filled count back to 5")
+	b._toggle_pick(0)
+	_eq_int(b.formation_slots[0], -1, "deploy: roster tap on placed mon toggles it off")
+	b._toggle_pick(0)
+	_eq_int(b.formation_slots[0], 0, "deploy: roster tap places it again")
+	# 전투 진입: 진형(앞열/후열)이 ally에 반영되고 앞열이 적 쪽(오른쪽)
+	b._begin_combat_phase()
+	_eq_str(str(b.phase), "combat", "deploy: enters combat with mixed party")
+	_eq_int(b.allies.size(), 5, "deploy: 5 allies on stage")
+	var front_x := -INF
+	var back_x := INF
+	var front_count := 0
+	for a in b.allies:
+		_check(a.has("row") and a.has("role"), "deploy: ally has row/role fields")
+		if str(a["row"]) == "front":
+			front_count += 1
+			front_x = maxf(front_x, float(a["x"]))
+			_eq_str(BattleRules.get_role(a["mon"]), "tank", "deploy: front row ally is tank")
+		else:
+			back_x = minf(back_x, float(a["x"]))
+			_check(BattleRules.get_role(a["mon"]) != "tank", "deploy: back row ally is non-tank")
+	_eq_int(front_count, 2, "deploy: 2 allies in front row")
+	_check(front_x > back_x, "deploy: ally front row is closer to enemies (right of back row)")
+	# Y좌표 기준 z_index 정렬(아래 유닛이 앞에 그려짐)
+	var zsorted := true
+	for i in range(b.allies.size()):
+		for j in range(b.allies.size()):
+			if i == j:
+				continue
+			var ya := float(b.allies[i]["y"])
+			var yb := float(b.allies[j]["y"])
+			if ya < yb - 0.01 and int(b.allies[i]["view"].z_index) >= int(b.allies[j]["view"].z_index):
+				zsorted = false
+	_check(zsorted, "deploy: z_index sorted by y (lower draws in front)")
+	b.free()
+	await get_tree().process_frame
+
+	# 탱커 없는 전원 원딜 5마리 — 그래도 5마리 전원 출전 가능(막힘 없음), 불일치는 주의 표시
+	var b2 := _new_deploy_battle([1, 4, 8, 10, 11], 12)
+	_eq_int(b2._filled_slot_count(), 5, "deploy no-tank: all 5 ranged placed anyway")
+	_check(b2.formation_slots[0] >= 0 and b2.formation_slots[1] >= 0, "deploy no-tank: overflow ranged fill front slots")
+	for slot in [0, 1]:
+		var p_idx2: int = b2.formation_slots[slot]
+		_check(not BattleRules.slot_matches_role(slot, BattleRules.get_role(GameState.party[p_idx2])), "deploy no-tank: front slot flagged mismatch")
+	var texts2 := _collect_label_texts(b2._ui_root)
+	_check(texts2.contains("추천:후열"), "deploy no-tank: mismatch warning label shown")
+	b2._begin_combat_phase()
+	_eq_str(str(b2.phase), "combat", "deploy no-tank: combat entry not blocked")
+	_eq_int(b2.allies.size(), 5, "deploy no-tank: 5 allies entered")
+	b2.free()
+	await get_tree().process_frame
+
+	# 탱커 없는 3마리 → 후열에만 배치, 빈 앞열
+	var b3 := _new_deploy_battle([4, 7, 5], 12)
+	_eq_int(b3._filled_slot_count(), 3, "deploy small no-tank: 3 placed")
+	_check(b3.formation_slots[0] == -1 and b3.formation_slots[1] == -1, "deploy small no-tank: front slots stay empty")
+	b3._begin_combat_phase()
+	_eq_int(b3.allies.size(), 3, "deploy small no-tank: 3 allies entered")
+	var all_back := true
+	for a in b3.allies:
+		if str(a.get("row", "")) != "back":
+			all_back = false
+	_check(all_back, "deploy small no-tank: all allies placed in back row")
+	_check(BattleRules.pick_enemy_target_idx(b3.allies, 0.0) >= 0, "deploy small no-tank: enemy still has a target")
+	b3.free()
+	await get_tree().process_frame
+
+	# 모두 빼면 빈 편성은 차단(토스트), 다른 조합은 막히지 않음
+	var b4 := _new_deploy_battle([2, 1], 12)
+	for slot in range(5):
+		b4._on_formation_slot_pressed(slot)
+	_eq_int(b4._filled_slot_count(), 0, "deploy empty: all slots cleared")
+	b4._begin_combat_phase()
+	_eq_str(str(b4.phase), "deploy", "deploy empty: combat not started with empty formation")
+	b4.free()
+	await get_tree().process_frame
+
+
+func _first_skill_of_kind(mon: Dictionary, want_kind: String) -> String:
+	## want_kind 스킬 중 쿨타임이 가장 긴 것(>=1 우선)을 고른다 — 쿨타임 소모 검증용.
+	var ids: Array = mon.get("single", []) if want_kind == "single" else mon.get("aoe", [])
+	var fallback := ""
+	for raw in ids:
+		var sid := str(raw)
+		var sk: Dictionary = GameData.get_skill(sid)
+		if str(sk.get("kind", "single")) != want_kind:
+			continue
+		if fallback == "":
+			fallback = sid
+		if BattleRules.skill_cooldown_for(sk) >= 1:
+			return sid
+	return fallback
+
+
+func _test_skill_target_mode() -> void:
+	var b := _new_battle_fixed(3, 3, 15)
+	for e in b.enemies:
+		e["mon"]["hp"] = 900
+		e["mon"]["maxHp"] = 900
+	for a in b.allies:
+		a["mon"]["hp"] = 900
+		a["mon"]["maxHp"] = 900
+	_force_equal_speed(b)
+	_check(_to_ally_turn(b), "skill target: reached ally turn")
+	var u: Dictionary = b.allies[b.current_idx]
+	var single_id := _first_skill_of_kind(u["mon"], "single")
+	_check(single_id != "", "skill target: current ally has a single skill")
+	var sk: Dictionary = GameData.get_skill(single_id)
+	var sk_name := str(sk.get("name", single_id))
+	var expected_cd := BattleRules.skill_cooldown_for(sk)
+	_check(expected_cd >= 1, "skill target: chosen single skill has cooldown >= 1 (%s cd %d)" % [single_id, expected_cd])
+	var actor_uid := str(b.current_unit["mon"].get("uid", ""))
+	var av_before := {}
+	for x in b._all_units():
+		av_before[_unit_key(x)] = float(x["av"])
+	var hp_before: Array[int] = []
+	for e in b.enemies:
+		hp_before.append(int(e["mon"]["hp"]))
+	# 단일 스킬 버튼 클릭 → 대상 지정 진입(무소모)
+	b._on_skill_button_pressed(single_id)
+	_eq_str(str(b.phase), "skill_target", "skill target: single skill enters skill_target with 3 living enemies")
+	_eq_str(b.skill_target_skill_id, single_id, "skill target: remembers selected skill")
+	_check(b._ui_root.find_child("SkillTargetBanner", true, false) != null, "skill target: banner shown")
+	var guide: Label = b._ui_root.find_child("SkillTargetGuide", true, false)
+	_check(guide != null and guide.text.contains("「%s」 대상 선택" % sk_name), "skill target: banner text shows 「스킬명」 대상 선택 (got %s)" % (guide.text if guide != null else "<null>"))
+	_check(b._ui_root.find_child("SkillCancelButton", true, false) != null, "skill target: cancel button shown")
+	var all_targetable := true
+	for e in b.enemies:
+		var ev = e.get("view")
+		if ev == null or not ev.targetable:
+			all_targetable = false
+	_check(all_targetable, "skill target: all living enemies get targetable highlight")
+	var ally_targetable := false
+	for a in b.allies:
+		if a.get("view") != null and a["view"].targetable:
+			ally_targetable = true
+	_check(not ally_targetable, "skill target: allies are not targetable")
+	_eq_int(int(u["cds"].get(single_id, -1)), 0, "skill target: entering does not consume cooldown")
+	_check(str(b.current_unit["mon"].get("uid", "")) == actor_uid, "skill target: entering keeps current actor")
+	var av_same := true
+	for x in b._all_units():
+		if not is_equal_approx(float(x["av"]), float(av_before[_unit_key(x)])):
+			av_same = false
+	_check(av_same, "skill target: entering does not advance AV")
+	var hp_same := true
+	for i in range(b.enemies.size()):
+		if int(b.enemies[i]["mon"]["hp"]) != hp_before[i]:
+			hp_same = false
+	_check(hp_same, "skill target: entering deals no damage")
+	# 취소 버튼 → 무소모 combat 복귀
+	var cancel_btn: Button = b._ui_root.find_child("SkillCancelButton", true, false)
+	if cancel_btn != null:
+		cancel_btn.emit_signal("pressed")
+	_eq_str(str(b.phase), "combat", "skill target: cancel button returns to combat")
+	_eq_str(b.skill_target_skill_id, "", "skill target: cancel clears selected skill")
+	_check(str(b.current_unit["mon"].get("uid", "")) == actor_uid, "skill target: cancel keeps actor")
+	_eq_int(int(u["cds"].get(single_id, -1)), 0, "skill target: cancel does not consume cooldown")
+	var any_targetable := false
+	for e in b.enemies:
+		if e.get("view") != null and e["view"].targetable:
+			any_targetable = true
+	_check(not any_targetable, "skill target: cancel clears targetable highlight")
+	# 같은 스킬 재탭 → 취소
+	b._on_skill_button_pressed(single_id)
+	_eq_str(str(b.phase), "skill_target", "skill target: re-enter skill_target")
+	b._on_skill_button_pressed(single_id)
+	_eq_str(str(b.phase), "combat", "skill target: same skill button re-tap cancels")
+	_eq_int(int(u["cds"].get(single_id, -1)), 0, "skill target: re-tap cancel does not consume cooldown")
+	# ESC → 취소
+	b._on_skill_button_pressed(single_id)
+	_eq_str(str(b.phase), "skill_target", "skill target: enter again for ESC")
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	b._unhandled_input(esc)
+	_eq_str(str(b.phase), "combat", "skill target: ESC cancels target select")
+	_eq_int(int(u["cds"].get(single_id, -1)), 0, "skill target: ESC cancel does not consume cooldown")
+	# ball_select ↔ skill_target 전환
+	GameState.bag["ball"] = 5
+	b._on_skill_button_pressed(single_id)
+	_eq_str(str(b.phase), "skill_target", "skill target: enter before ball switch")
+	b._on_ball_button_pressed()
+	_eq_str(str(b.phase), "ball_select", "skill target: ball button switches skill_target -> ball_select")
+	_eq_str(b.skill_target_skill_id, "", "skill target: switching to ball clears selected skill")
+	_check(b._ui_root.find_child("BallSelectBanner", true, false) != null, "skill target: ball banner shown after switch")
+	var any_skill_enabled := false
+	for raw in b._ally_skill_ids(u["mon"]):
+		var btn: Button = b._ui_root.find_child("Skill_%s" % str(raw), true, false)
+		if btn != null and not btn.disabled:
+			any_skill_enabled = true
+	_check(not any_skill_enabled, "skill target: skill buttons disabled during ball_select")
+	b._on_ball_button_pressed()
+	_eq_str(str(b.phase), "combat", "skill target: ball button cancels ball_select back to combat")
+	# 지정한 적 1마리에게 발동: 탭 히트 테스트 + 피해는 그 적만 + 쿨타임/턴 소모
+	b._on_skill_button_pressed(single_id)
+	_eq_str(str(b.phase), "skill_target", "skill target: enter before target tap")
+	var target_idx := 1
+	var tapped := Vector2(float(b.enemies[target_idx]["x"]), float(b.enemies[target_idx]["y"]) - 10.0)
+	_eq_int(b._enemy_at_point(tapped), target_idx, "skill target: tap hit-test picks enemy 1")
+	var gauge_before := float(b.party_gauge)
+	b._target_skill_at(target_idx)
+	_eq_str(str(b.phase), "combat", "skill target: after hit returns to combat")
+	_eq_int(b.skill_target_idx, target_idx, "skill target: targeted enemy recorded")
+	_check(int(b.enemies[target_idx]["mon"]["hp"]) < hp_before[target_idx], "skill target: chosen enemy takes damage")
+	for i in range(b.enemies.size()):
+		if i != target_idx:
+			_eq_int(int(b.enemies[i]["mon"]["hp"]), hp_before[i], "skill target: non-targeted enemy %d untouched" % i)
+	_eq_int(int(u["cds"].get(single_id, -1)), expected_cd, "skill target: cooldown set after hit")
+	_check(str(b.current_unit["mon"].get("uid", "")) != actor_uid, "skill target: current ally turn consumed -> next actor differs")
+	_check(b.party_gauge > gauge_before, "skill target: party gauge gained for single skill")
+	b.free()
+	await get_tree().process_frame
+
+
+func _test_single_skill_last_enemy_immediate() -> void:
+	var b := _new_battle_fixed(2, 1, 15)
+	GameState.bag["ball"] = 0
+	var e0: Dictionary = b.enemies[0]
+	e0["mon"]["hp"] = 900
+	e0["mon"]["maxHp"] = 900
+	for a in b.allies:
+		a["mon"]["hp"] = 900
+		a["mon"]["maxHp"] = 900
+	_force_equal_speed(b)
+	_check(_to_ally_turn(b), "single immediate: reached ally turn")
+	var u: Dictionary = b.allies[b.current_idx]
+	var single_id := _first_skill_of_kind(u["mon"], "single")
+	var sk: Dictionary = GameData.get_skill(single_id)
+	var actor_uid := str(b.current_unit["mon"].get("uid", ""))
+	var hp_before := int(e0["mon"]["hp"])
+	b._on_skill_button_pressed(single_id)
+	_check(str(b.phase) != "skill_target", "single immediate: 1 living enemy skips skill_target")
+	_eq_str(b.skill_target_skill_id, "", "single immediate: no pending skill")
+	_check(int(e0["mon"]["hp"]) < hp_before, "single immediate: single skill hit the only enemy immediately")
+	_eq_int(int(u["cds"].get(single_id, -1)), BattleRules.skill_cooldown_for(sk), "single immediate: cooldown consumed")
+	_check(str(b.current_unit["mon"].get("uid", "")) != actor_uid, "single immediate: turn consumed")
+	b.free()
+	await get_tree().process_frame
+
+
+func _test_aoe_skill_immediate() -> void:
+	var b := _new_battle_fixed(3, 3, 15)
+	for e in b.enemies:
+		e["mon"]["hp"] = 900
+		e["mon"]["maxHp"] = 900
+	for a in b.allies:
+		a["mon"]["hp"] = 900
+		a["mon"]["maxHp"] = 900
+	_force_equal_speed(b)
+	_check(_to_ally_turn(b), "aoe: reached ally turn")
+	var u: Dictionary = b.allies[b.current_idx]
+	var aoe_id := _first_skill_of_kind(u["mon"], "aoe")
+	_check(aoe_id != "", "aoe: current ally has an aoe skill")
+	var actor_uid := str(b.current_unit["mon"].get("uid", ""))
+	var hp_before: Array[int] = []
+	for e in b.enemies:
+		hp_before.append(int(e["mon"]["hp"]))
+	b._on_skill_button_pressed(aoe_id)
+	_check(str(b.phase) != "skill_target", "aoe: no target select phase")
+	for i in range(b.enemies.size()):
+		_check(int(b.enemies[i]["mon"]["hp"]) < hp_before[i], "aoe: enemy %d damaged immediately" % i)
+	_eq_int(int(u["cds"].get(aoe_id, -1)), BattleRules.skill_cooldown_for(GameData.get_skill(aoe_id)), "aoe: cooldown consumed")
+	_check(str(b.current_unit["mon"].get("uid", "")) != actor_uid, "aoe: turn consumed")
+	b.free()
+	await get_tree().process_frame
+
+
+func _new_battle_party(species_ids: Array, n_enemies: int, level: int = 12) -> Control:
+	## 지정한 종족 구성으로 아군을, n_enemies 마리 적으로 고정한 전투를 만든다.
+	GameState.new_game()
+	for raw_sid in species_ids:
+		GameState.add_mon(BattleRules.make_mon(int(raw_sid), level))
+	var b = BattleScene.instantiate()
+	b.tile_type = "g"
+	get_tree().root.add_child(b)
+	for e in b.enemies:
+		var old = e.get("view")
+		if old != null and is_instance_valid(old):
+			old.queue_free()
+	b.enemies.clear()
+	for i in range(n_enemies):
+		var em := BattleRules.make_mon(4 + (i % 4), level)
+		var pos: Vector2 = b._stage_pos("enemy", i, n_enemies, i)
+		b.enemies.append({"mon": em, "x": pos.x, "y": pos.y, "view": null, "side": "enemy", "idx": i, "av": 0.0, "tie_roll": 0.0})
+	b._spawn_enemy_views(n_enemies)
+	b._begin_combat_phase()
+	return b
+
+
+func _force_enemy_turn(b: Control, enemy_idx: int = 0) -> void:
+	b.phase = "combat"
+	b.finished = false
+	b.current_side = "enemy"
+	b.current_idx = enemy_idx
+	b.current_unit = b.enemies[enemy_idx]
+	b.turn_side = "enemy"
+	b.enemy_timer = 0.0
+	b._shake = 0.0
+
+
+func _seed_first_roll(b: Control, low: float, high: float) -> float:
+	## 첫 randf()가 [low, high)에 드는 시드를 찾아 b.enemy_target_rng에 심는다(같은 값이 다음에 다시 나옴).
+	for s in range(1, 600):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = s
+		var r := rng.randf()
+		if r >= low and r < high:
+			rng.seed = s
+			b.enemy_target_rng = rng
+			return r
+	return -1.0
+
+
+func _test_enemy_ai_targets_front_tank() -> void:
+	# 앞열 탱커 1 + 후열 원딜 2 → 가중치 2.0 / 1.0 / 1.0 (탱커가 표적이 될 확률 50%)
+	var b := _new_battle_party([2, 1, 4], 1, 12)
+	_eq_int(b.allies.size(), 3, "enemy ai: 3 allies entered")
+	_eq_str(str(b.allies[0]["row"]), "front", "enemy ai: tank is in front row")
+	_eq_str(str(b.allies[1]["row"]), "back", "enemy ai: ally 1 in back row")
+	_eq_str(str(b.allies[2]["row"]), "back", "enemy ai: ally 2 in back row")
+	for a in b.allies:
+		a["mon"]["hp"] = 999
+		a["mon"]["maxHp"] = 999
+	# roll 0.40 (< 0.5) → 앞열 탱커
+	var r1 := _seed_first_roll(b, 0.10, 0.45)
+	_check(r1 >= 0.10 and r1 < 0.45, "enemy ai: found deterministc roll for tank (roll=%.3f)" % r1)
+	var hp0: Array[int] = [999, 999, 999]
+	_force_enemy_turn(b)
+	b._process(0.0)
+	_check(int(b.allies[0]["mon"]["hp"]) < hp0[0], "enemy ai: low roll (%.3f) hits front tank" % r1)
+	_eq_int(int(b.allies[1]["mon"]["hp"]), hp0[1], "enemy ai: back ally 1 untouched on tank hit")
+	_eq_int(int(b.allies[2]["mon"]["hp"]), hp0[2], "enemy ai: back ally 2 untouched on tank hit")
+	# roll 0.60 (≥ 0.5, < 0.75) → 후열 ally 1
+	var r2 := _seed_first_roll(b, 0.55, 0.70)
+	_check(r2 >= 0.55 and r2 < 0.70, "enemy ai: found deterministic roll for back ally (roll=%.3f)" % r2)
+	var tank_hp := int(b.allies[0]["mon"]["hp"])
+	var back2_hp := int(b.allies[2]["mon"]["hp"])
+	_force_enemy_turn(b)
+	b._process(0.0)
+	_eq_int(int(b.allies[0]["mon"]["hp"]), tank_hp, "enemy ai: back-target roll (%.3f) leaves front tank untouched" % r2)
+	_check(int(b.allies[1]["mon"]["hp"]) < hp0[1], "enemy ai: arbitrary roll (%.3f) hits back ally 1" % r2)
+	_eq_int(int(b.allies[2]["mon"]["hp"]), back2_hp, "enemy ai: back ally 2 still untouched")
+	b.free()
+	await get_tree().process_frame
+
+	# 앞열 탱커가 받는 피해 -12% (전투 경로에서 실제 적용 확인 — 같은 시드로 do_side_dmg 재현)
+	var bt := _new_battle_party([2], 1, 12)
+	var at: Dictionary = bt.allies[0]
+	at["mon"]["hp"] = 500
+	at["mon"]["maxHp"] = 500
+	_force_enemy_turn(bt)
+	var rng_t := RandomNumberGenerator.new()
+	rng_t.seed = 7
+	bt.enemy_target_rng = rng_t
+	var et: Dictionary = bt.enemies[0]
+	var el_t := str(GameData.get_species(int(et["mon"].get("speciesId", 1))).get("el", "neutral"))
+	seed(4242)
+	var raw_t := BattleRules.do_side_dmg(et["mon"], at["mon"], BattleScript.ENEMY_ATTACK_POWER, el_t)
+	var expect_t := BattleRules.enemy_hit_damage(int(raw_t["dmg"]), at)
+	_eq_int(expect_t, int(round(float(raw_t["dmg"]) * 0.88)), "enemy ai: front tank mitigation is raw*0.88")
+	seed(4242)
+	bt._process(0.0)
+	_eq_int(500 - int(at["mon"]["hp"]), expect_t, "enemy ai: battle applied -12% mitigation to front tank")
+	bt.free()
+	await get_tree().process_frame
+
+	# 후열 원딜은 배율 1.0 (같은 raw 피해)
+	var bb := _new_battle_party([1], 1, 12)
+	var ab: Dictionary = bb.allies[0]
+	ab["mon"]["hp"] = 500
+	ab["mon"]["maxHp"] = 500
+	_eq_str(str(ab["row"]), "back", "enemy ai: ranged ally is in back row")
+	_force_enemy_turn(bb)
+	var rng_b := RandomNumberGenerator.new()
+	rng_b.seed = 7
+	bb.enemy_target_rng = rng_b
+	var eb: Dictionary = bb.enemies[0]
+	var el_b := str(GameData.get_species(int(eb["mon"].get("speciesId", 1))).get("el", "neutral"))
+	seed(4242)
+	var raw_b := BattleRules.do_side_dmg(eb["mon"], ab["mon"], BattleScript.ENEMY_ATTACK_POWER, el_b)
+	seed(4242)
+	bb._process(0.0)
+	_eq_int(500 - int(ab["mon"]["hp"]), int(raw_b["dmg"]), "enemy ai: back ranged ally takes full raw damage")
+	bb.free()
+	await get_tree().process_frame
+
+
+func _test_formation_layout_bounds() -> void:
+	## 16:9(640×360)에서 5슬롯 진형(앞열 2 + 후열 3) 전원의 실루엣이 안전 영역 안에 들어온다.
+	var vp := Vector2(640.0, 360.0)
+	var safe_bottom := 360.0 - BattleScript.STAGE_DOCK_GAP
+	for side in ["ally", "enemy"]:
+		var positions: Array = []
+		for slot in range(5):
+			positions.append(BattleScript.stage_slot_position(side, slot, 5, vp, slot))
+		for slot in range(5):
+			var p: Vector2 = positions[slot]
+			var top: float = p.y + UnitViewScript.arrow_top_for(BattleScript.UNIT_HP_OFFSET_Y)
+			var bot: float = p.y + UnitViewScript.ring_bottom_for(BattleScript.UNIT_SHADOW_Y, BattleScript.UNIT_RING_RADIUS)
+			_check(top >= BattleScript.STAGE_SAFE_TOP - 0.01, "formation layout: %s slot %d top %.1f >= safe top %.1f" % [side, slot, top, BattleScript.STAGE_SAFE_TOP])
+			_check(bot <= safe_bottom + 0.01, "formation layout: %s slot %d bottom %.1f <= safe bottom %.1f" % [side, slot, bot, safe_bottom])
+			_check(p.x - 28.0 >= 0.0 and p.x + 28.0 <= vp.x, "formation layout: %s slot %d horizontally inside 640" % [side, slot])
+		# 앞열이 적 쪽에 더 가깝다
+		var max_back_x := -INF
+		var min_front_x := INF
+		for slot in [2, 3, 4]:
+			max_back_x = maxf(max_back_x, (positions[slot] as Vector2).x)
+		for slot in [0, 1]:
+			min_front_x = minf(min_front_x, (positions[slot] as Vector2).x)
+		if side == "ally":
+			_check(min_front_x > max_back_x, "formation layout: ally front row (x %.1f) is right of back row (x %.1f)" % [min_front_x, max_back_x])
+		else:
+			_check(min_front_x < max_back_x, "formation layout: enemy front row (x %.1f) is left of back row (x %.1f)" % [min_front_x, max_back_x])
+		# 유닛의 머리 위 영역(HP바 + 턴/타깃 화살표: x±11.5, y-56.5~-30.5)이 같은 진영 다른 유닛의 실루엣
+		# (현재 턴 1.08배 포함 x±26.1, y-25.0~+27.3)과 겹치지 않고, 실루엣끼리도 겹치지 않는다.
+		var no_overlap := true
+		var no_body_overlap := true
+		for i in range(5):
+			for j in range(5):
+				if i == j:
+					continue
+				var pi: Vector2 = positions[i]
+				var pj: Vector2 = positions[j]
+				var art_l := pj.x - 26.1
+				var art_r := pj.x + 26.1
+				var art_t := pj.y - 25.0
+				var art_b := pj.y + 27.3
+				# 머리 위 영역(HP바 + 화살표)
+				var head_l := pi.x - 11.5
+				var head_r := pi.x + 11.5
+				var head_t := pi.y - 56.5
+				var head_b := pi.y - 30.5
+				if head_l < art_r and head_r > art_l and head_t < art_b and head_b > art_t:
+					no_overlap = false
+					_check(false, "formation layout: %s HP bar/arrow of slot %d overlaps art of slot %d" % [side, i, j])
+				var my_l := pi.x - 26.1
+				var my_r := pi.x + 26.1
+				var my_t := pi.y - 25.0
+				var my_b := pi.y + 27.3
+				if my_l < art_r and my_r > art_l and my_t < art_b and my_b > art_t:
+					no_body_overlap = false
+					_check(false, "formation layout: %s sprite of slot %d overlaps sprite of slot %d" % [side, i, j])
+		_check(no_overlap, "formation layout: %s HP bars/arrows do not overlap other units' art" % side)
+		_check(no_body_overlap, "formation layout: %s unit sprites do not overlap each other" % side)
+	# 아군 앞열 최우측과 적군 앞열 최좌측 사이 간격
+	var ally_front_right := BattleScript.stage_slot_position("ally", 1, 5, vp, 1).x + 26.1
+	var enemy_front_left := BattleScript.stage_slot_position("enemy", 1, 5, vp, 1).x - 26.1
+	_check(ally_front_right < enemy_front_left, "formation layout: ally front (%.1f) and enemy front (%.1f) do not overlap" % [ally_front_right, enemy_front_left])

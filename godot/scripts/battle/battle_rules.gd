@@ -645,6 +645,7 @@ const ENEMY_BASE_X := [112, 130, 108, 134, 120]
 
 static func side_slot_pos(side: String, idx: int, count: int) -> Vector2:
 	## index.html sideSlotPos()의 160×144 논리 좌표. (변환은 battle.gd가 한다)
+	## 5마리 세로 범위는 stage_slot_position의 STAGE_Y_SCALE(1.3)과 함께 안전 영역에 맞춘 값이다.
 	var xs: Array = ALLY_BASE_X if side == "ally" else ENEMY_BASE_X
 	var ys: Array
 	match count:
@@ -657,8 +658,150 @@ static func side_slot_pos(side: String, idx: int, count: int) -> Vector2:
 		4:
 			ys = [32, 48, 62, 76]
 		_:
-			ys = [32, 46, 60, 74, 86]
+			ys = [34, 46, 58, 70, 82]
 	return Vector2(float(xs[idx % 5]), float(ys[idx % ys.size()]))
+
+
+# ---- 포지션(역할) · 진형(앞열/후열) ----
+
+const ROLE_TANK := "tank"
+const ROLE_RANGED := "ranged"
+const ROLE_SUPPORT := "support"
+const ROLE_DEFAULT := "ranged"
+const ROLE_LABELS := {"tank": "탱커", "ranged": "원딜", "support": "서포터"}
+const ROLE_SHORT_LABELS := {"tank": "탱", "ranged": "원", "support": "서"}
+const ROW_FRONT := "front"
+const ROW_BACK := "back"
+## 앞열에 선 탱커가 받는 피해 배율(-12%). 앞열 비탱커·후열은 1.0.
+const TANK_FRONT_DAMAGE_MULT := 0.88
+## 적 AI 단일 공격 표적 가중치 — 앞열 탱커가 표적이 될 확률을 높여 진형에 의미를 준다.
+const TARGET_WEIGHT_FRONT_TANK := 2.0
+const TARGET_WEIGHT_FRONT := 1.5
+const TARGET_WEIGHT_BACK := 1.0
+## 출전 편성 5슬롯(앞열 2 + 후열 3)의 160×144 논리 좌표.
+## 0·1 = 앞열(적과 가까운 오른쪽), 2·3·4 = 후열(왼쪽). 세로는 STAGE_Y_SCALE과 함께 안전 영역에 맞춘다.
+## 같은 열 안에서 x를 서로 10 논리(×4.2 ≈ 42px) 이상 엇갈리게 두어 HP바·턴 화살표가 다른 유닛의 머리·몸통 위에 겹치지 않는다.
+const FORMATION_SLOTS := [
+	{"row": "front", "x": 57.0, "y": 30.0},
+	{"row": "front", "x": 70.0, "y": 78.0},
+	{"row": "back", "x": 15.0, "y": 30.0},
+	{"row": "back", "x": 28.0, "y": 54.0},
+	{"row": "back", "x": 41.0, "y": 78.0},
+]
+const FORMATION_SLOT_COUNT := 5
+const FRONT_SLOT_COUNT := 2
+## 편성 좌표의 세로 기준점(중앙) — stage_slot_position이 이 값을 중심으로 스케일한다.
+const FORMATION_Y_MID := 54.0
+
+
+static func get_role(species_id_or_mon: Variant) -> String:
+	## 종족 데이터의 role("tank" | "ranged" | "support")을 읽는다. 종 ID(int/float) 또는 mon Dictionary 모두 허용.
+	## 데이터가 없거나 알 수 없는 값이면 기본 "ranged".
+	var data = _data()
+	var sp: Dictionary = {}
+	if data != null:
+		var sid := 0
+		if typeof(species_id_or_mon) == TYPE_DICTIONARY:
+			sid = int((species_id_or_mon as Dictionary).get("speciesId", 0))
+		elif typeof(species_id_or_mon) == TYPE_INT or typeof(species_id_or_mon) == TYPE_FLOAT:
+			sid = int(species_id_or_mon)
+		if sid > 0:
+			sp = data.get_species(sid)
+	var role := str(sp.get("role", ROLE_DEFAULT))
+	if not ROLE_LABELS.has(role):
+		return ROLE_DEFAULT
+	return role
+
+
+static func role_label(role: String) -> String:
+	## 탱커 | 원딜 | 서포터
+	return str(ROLE_LABELS.get(role, ROLE_LABELS[ROLE_DEFAULT]))
+
+
+static func role_short_label(role: String) -> String:
+	## 폭이 좁은 카드용 한 글자 배지: 탱 | 원 | 서
+	return str(ROLE_SHORT_LABELS.get(role, ROLE_SHORT_LABELS[ROLE_DEFAULT]))
+
+
+static func preferred_row(role: String) -> String:
+	## 탱커 → 앞열("front"), 원딜·서포터 → 후열("back").
+	return ROW_FRONT if role == ROLE_TANK else ROW_BACK
+
+
+static func row_damage_taken_mult(row: String, role: String) -> float:
+	## 앞열 탱커는 받는 피해 0.88(-12%), 앞열 비탱커·후열은 1.0(변화 없음).
+	if row == ROW_FRONT and role == ROLE_TANK:
+		return TANK_FRONT_DAMAGE_MULT
+	return 1.0
+
+
+static func enemy_hit_damage(raw_dmg: int, target: Dictionary) -> int:
+	## 적 단일 공격이 아군 target에게 들어가는 최종 피해 — 진형·포지션 배율(row_damage_taken_mult) 적용.
+	var mon_v: Variant = target.get("mon")
+	var mon: Dictionary = mon_v if typeof(mon_v) == TYPE_DICTIONARY else {}
+	var role := get_role(mon)
+	var row := str(target.get("row", preferred_row(role)))
+	return maxi(1, int(round(float(raw_dmg) * row_damage_taken_mult(row, role))))
+
+
+static func slot_row(slot: int) -> String:
+	## 출전 슬롯(0~4)의 진형: 0·1 앞열, 2·3·4 후열.
+	return ROW_FRONT if slot >= 0 and slot < FRONT_SLOT_COUNT else ROW_BACK
+
+
+static func slot_matches_role(slot: int, role: String) -> bool:
+	## 슬롯 진형이 포지션 추천 진형과 일치하는가(탱커+앞열 / 원딜·서포터+후열).
+	return slot_row(slot) == preferred_row(role)
+
+
+static func formation_slot_lp(side: String, slot: int) -> Vector2:
+	## 편성 슬롯(slot 0~4)의 160×144 논리 좌표. 적군은 아군 진형을 좌우 반전(x=160-x)해 마주 본다.
+	var s := clampi(slot, 0, FORMATION_SLOTS.size() - 1)
+	var entry: Dictionary = FORMATION_SLOTS[s]
+	var lx := float(entry["x"])
+	if side == "enemy":
+		lx = 160.0 - lx
+	return Vector2(lx, float(entry["y"]))
+
+
+static func enemy_target_weight(unit: Dictionary) -> float:
+	## 적 AI 단일 공격의 표적 가중치 — 앞열 탱커 2.0, 앞열 비탱커 1.5, 후열 1.0.
+	var mon_v: Variant = unit.get("mon")
+	var mon: Dictionary = mon_v if typeof(mon_v) == TYPE_DICTIONARY else {}
+	var role := get_role(mon)
+	var row := str(unit.get("row", preferred_row(role)))
+	if row == ROW_FRONT:
+		return TARGET_WEIGHT_FRONT_TANK if role == ROLE_TANK else TARGET_WEIGHT_FRONT
+	return TARGET_WEIGHT_BACK
+
+
+static func pick_enemy_target_idx(units: Array, roll: float) -> int:
+	## 생존 아군 중 가중치(enemy_target_weight)로 표적 1명을 고른다. roll은 [0,1) 결정적 난수(테스트용).
+	## 생존자가 없으면 -1.
+	var weights: Array[float] = []
+	var total := 0.0
+	for u_v in units:
+		var w := 0.0
+		if typeof(u_v) == TYPE_DICTIONARY:
+			var u: Dictionary = u_v
+			var mon_v: Variant = u.get("mon")
+			if typeof(mon_v) == TYPE_DICTIONARY and int((mon_v as Dictionary).get("hp", 0)) > 0:
+				w = enemy_target_weight(u)
+		weights.append(w)
+		total += w
+	if total <= 0.0:
+		return -1
+	var r := clampf(roll, 0.0, 0.999999) * total
+	var acc := 0.0
+	var last := -1
+	for i in range(weights.size()):
+		if weights[i] <= 0.0:
+			continue
+		last = i
+		acc += weights[i]
+		if r < acc:
+			return i
+	return last
 
 
 # ---- AV(행동치) 개별 턴 큐 ----
