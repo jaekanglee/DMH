@@ -8,6 +8,7 @@
     "1": {
       "id": 1,
       "name": "불여우",
+      "role": "ranged",
       "el": "fire",
       "hp": 38,
       "atk": 12,
@@ -92,6 +93,7 @@
     "2": {
       "id": 2,
       "name": "이슬개구리",
+      "role": "tank",
       "el": "water",
       "hp": 42,
       "atk": 10,
@@ -175,6 +177,7 @@
     "3": {
       "id": 3,
       "name": "솔잎토끼",
+      "role": "tank",
       "el": "grass",
       "hp": 44,
       "atk": 10,
@@ -259,6 +262,7 @@
     "4": {
       "id": 4,
       "name": "먼지쥐",
+      "role": "ranged",
       "el": "neutral",
       "hp": 30,
       "atk": 9,
@@ -341,6 +345,7 @@
     "5": {
       "id": 5,
       "name": "이슬벌레",
+      "role": "support",
       "el": "grass",
       "hp": 32,
       "atk": 8,
@@ -419,6 +424,7 @@
     "6": {
       "id": 6,
       "name": "조약돌이",
+      "role": "tank",
       "el": "ground",
       "hp": 42,
       "atk": 10,
@@ -502,6 +508,7 @@
     "7": {
       "id": 7,
       "name": "반딧불이",
+      "role": "support",
       "el": "electric",
       "hp": 33,
       "atk": 11,
@@ -581,6 +588,7 @@
     "8": {
       "id": 8,
       "name": "호박여우",
+      "role": "ranged",
       "el": "fire",
       "hp": 40,
       "atk": 13,
@@ -664,6 +672,7 @@
     "9": {
       "id": 9,
       "name": "안개부엉이",
+      "role": "support",
       "el": "dark",
       "hp": 40,
       "atk": 12,
@@ -747,6 +756,7 @@
     "10": {
       "id": 10,
       "name": "서리늑대",
+      "role": "ranged",
       "el": "ice",
       "hp": 43,
       "atk": 13,
@@ -830,6 +840,7 @@
     "11": {
       "id": 11,
       "name": "번개고양이",
+      "role": "ranged",
       "el": "electric",
       "hp": 41,
       "atk": 14,
@@ -913,6 +924,7 @@
     "12": {
       "id": 12,
       "name": "금빛용",
+      "role": "ranged",
       "el": "dragon",
       "hp": 54,
       "atk": 16,
