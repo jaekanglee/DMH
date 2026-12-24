@@ -7,7 +7,7 @@ extends Control
 ##   · 파티가 이미 있거나 저장을 불러왔으면: World.tscn으로 바로 진입
 ##   · World의 battle_requested(tile_type) → Battle.tscn → battle_finished → World.tscn
 ##   · World의 defense_requested(town_id) → Defense.tscn → defense_finished(결과 대화) → World.tscn
-##   · 개발용 프리뷰: 스타터 화면에서 F9 → 3마리 파티 + 금빛마을 거점 + 8초 뒤 첫 습격
+##   · 개발용 프리뷰: 스타터 화면에서 F9 → 3마리 파티 + 금빛마을 거점(자동 습격 없음, 직접 진입)
 
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const WorldScene := preload("res://scripts/world/world.gd")
@@ -108,6 +108,7 @@ func _on_world_defense_requested(town_id: String) -> void:
 
 
 func _on_defense_finished(result: Dictionary) -> void:
+	## 자동 습격은 OFF(world.gd AUTO_RAID_ENABLED)라 카운트다운만 세션에 보관되고 자동 발동하지 않는다.
 	if result.has("next_raid_delay"):
 		WorldScene.set_raid_countdown_for_next_world(float(result["next_raid_delay"]))
 	var w = _enter_world()
@@ -274,12 +275,12 @@ func _start_new_game(species_id: int) -> void:
 	WorldScene.reset_world_session()
 	WorldScene.queue_intro_dialog([
 		"%s(이)가 파트너가 되었어요!" % str(sp.get("name", "파트너")),
-		"마을의 황금 깃발(거점 코어)에 A를 눌러 거점으로 삼아 보세요. 그때부터 사방에서 습격이 와요!",
+		"마을의 황금 깃발(거점 코어)에 A를 눌러 거점으로 삼아 보세요. 거점 코어에서 원할 때 「습격 방어 시작」으로 직접 나설 수 있어요!",
 	])
 	_enter_world()
 
 
-# ---- 개발용 프리뷰 (F9): 3마리 파티 + 하네스 2개 + 금빛마을 거점 + 8초 뒤 첫 습격 ----
+# ---- 개발용 프리뷰 (F9): 3마리 파티 + 하네스 2개 + 금빛마을 거점(자동 습격 없음) ----
 
 func _dev_quick_start() -> void:
 	GameState.new_game()
@@ -302,8 +303,7 @@ func _dev_quick_start() -> void:
 	GameState.claim_base("gold")
 	GameState.save_game()
 	WorldScene.reset_world_session()
-	WorldScene.set_raid_countdown_for_next_world(8.0)
-	WorldScene.queue_intro_dialog(["개발 프리뷰: 3마리 파티 + 금빛마을 거점 활성화! 8초 뒤 첫 습격이 시작됩니다."])
+	WorldScene.queue_intro_dialog(["개발 프리뷰: 3마리 파티 + 금빛마을 거점 활성화! 거점 코어(B)에서 「습격 방어 시작」으로 직접 방어에 나설 수 있습니다."])
 	_enter_world()
 
 
