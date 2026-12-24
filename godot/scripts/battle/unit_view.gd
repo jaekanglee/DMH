@@ -91,7 +91,7 @@ func _build_if_needed() -> void:
 	_rig = RIG_SCENE.instantiate()
 	_rig.name = "HarnessRig"
 	_rig.position = Vector2(-48.0, -48.0)  # 96×96 캔버스 좌상단을 스프라이트 중심에 맞춤
-	# show_part_overlays는 기본 false(파츠 덧씌우기 OFF) — 등급 오라/반짝이만 표시된다.
+	# show_part_overlays는 기본 false(파츠 덧씌우기 OFF) — 머리 장비와 등급 오라/반짝이만 표시된다.
 	_motion.add_child(_rig)
 
 	_hp_back = ColorRect.new()

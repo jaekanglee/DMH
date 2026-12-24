@@ -24,6 +24,8 @@ var garden: Dictionary = {}
 ## 진화(종 id → 다음 종·필요 레벨)와 구역별 야생 출현표(WorldMap.zone_info() 이름 → 종·레벨)
 var evolutions: Dictionary = {}
 var spawns: Dictionary = {}
+## 머리 장비 위치·크기(scripts/gear/harness_rig.gd가 읽는다)
+var head_gear: Dictionary = {}
 
 ## 로드 실패 사유. 비어 있으면 정상.
 var load_errors: PackedStringArray = PackedStringArray()
@@ -46,6 +48,7 @@ func reload() -> void:
 	garden = _load_json("garden.json")
 	evolutions = _read_section("evolutions.json", "evolutions")
 	spawns = _read_section("spawns.json", "spawns")
+	head_gear = _read_section("head_gear.json", "head_gear")
 	data_loaded.emit()
 
 

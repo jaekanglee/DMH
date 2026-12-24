@@ -27,6 +27,7 @@ extends Node2D
 ## 표시 정책(기본): 공통 파츠 PNG 4장 덧씌우기는 12종 체형과 어울리지 않아 기본 OFF
 ## (show_part_overlays = false). 대신 착용 장비의 최고 등급 오라/반짝이만 절제해 그린다
 ## (C·미장착은 표시 없음 → 원본 도트 그대로, B 초록 · A 파랑 · S 금빛).
+## 머리 장비는 예외로, 종별 위치에 맞춘 전용 도트(assets/harness/head)를 항상 그린다.
 ## 장비 스탯 합산·세트 판정·드롭은 이 리그가 관여하지 않는다(표시 전용).
 ##
 ## 사용:
@@ -39,6 +40,9 @@ const SPRITE_DIR := "res://assets/sprites/"
 const HARNESS_DIR := "res://assets/harness/"
 const COMMON_DIR := "res://assets/harness/common/"
 const ANCHOR_DIR := "res://assets/harness/anchors/"
+const HEAD_GEAR_DIR := "res://assets/harness/head/"
+## 머리 장비 그림(48×40) 안에서 머리에 닿는 점. tools/build_head_gear.py의 CX·CY와 같아야 한다.
+const HEAD_GEAR_REF := Vector2(24.0, 30.0)
 const TINT_SHADER_PATH := "res://shaders/harness_tint.gdshader"
 
 const SLOT_ORDER := ["head", "body", "gloves", "legs"]
@@ -120,6 +124,7 @@ var _aura_active: bool = false
 var _aura_color: Color = Color.WHITE
 var _sparkle_count: int = 0
 var _aura_node: Node2D = null
+var _head_gear: Sprite2D = null
 var _aura_t: float = 0.0
 
 
@@ -147,6 +152,11 @@ func _ready() -> void:
 	if keep_nearest_filter:
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
+	_head_gear = Sprite2D.new()
+	_head_gear.name = "HeadGear"
+	_head_gear.centered = false
+	_head_gear.visible = false
+	add_child(_head_gear)
 	_ensure_aura_node()
 	set_process(false)
 	if ResourceLoader.exists(TINT_SHADER_PATH):
@@ -232,7 +242,17 @@ func _apply(species_id: int, harness: Dictionary) -> void:
 
 		_apply_slot(slot, shown, tex, pos, scl, spread, palette, tintable)
 
+	_update_head_gear(species_id, harness.get("head"))
 	_update_aura(harness)
+
+
+func _update_head_gear(species_id: int, item: Variant) -> void:
+	## 공통 파츠를 켜면 머리가 겹치므로 전용 도트는 숨긴다.
+	var fit: Dictionary = GameData.head_gear.get(str(species_id), {})
+	_head_gear.visible = item is Dictionary and not item.is_empty() and not fit.is_empty() and not show_part_overlays
+	if _head_gear.visible:
+		_head_gear.texture = load("%s%s_%s.png" % [HEAD_GEAR_DIR, _normalize_grade(str(item.get("grade", "C"))), fit["size"]])
+		_head_gear.position = Vector2(float(fit["x"]), float(fit["y"])) - HEAD_GEAR_REF
 
 
 func _apply_slot(slot: String, shown: bool, tex: Texture2D, pos: Vector2, scl: Vector2,
@@ -289,6 +309,7 @@ func _set_all_hidden() -> void:
 	for anchor in [_head_anchor, _body_anchor, _gloves_anchor, _legs_anchor]:
 		if anchor != null:
 			anchor.visible = false
+	_head_gear.visible = false
 	_reset_aura()
 
 
