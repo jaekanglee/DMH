@@ -12,6 +12,11 @@ extends Node2D
 ## 원점은 유닛의 발밑 중앙. 좌우 반전은 facing(-1)을 주면
 ## 내부 Visual 노드의 scale.x를 뒤집어 스프라이트·하네스 앵커가 함께 반전된다(HarnessRig 규약).
 ## 필드(디펜스)에서는 부모 Field의 스케일이 그대로 적용되므로 모델·수치는 논리 단위다.
+##
+## 3층 트윈 모션(SPECIES_COMBAT_DESIGN §4): Visual 아래 Motion(Node2D)에 4패턴
+## play_motion("lunge" | "cast" | "jump" | "roar")과 피격 넉백(knockback)을 건다.
+## Visual.scale(턴 강조 ×1.08 · 비활성 ×0.95 · facing 반전)과 Motion은 독립이라 서로 깨지지 않는다.
+## 기존 flash / lunge / hop 시그니처는 호환용으로 유지한다.
 
 const RIG_SCENE: PackedScene = preload("res://scenes/gear/HarnessRig.tscn")
 const SPRITE_DIR := "res://assets/sprites/"
@@ -34,6 +39,7 @@ var targetable := false  # 별빛볼 대상 지정 모드 강조
 var dimmed := false
 
 var _visual: Node2D = null
+var _motion: Node2D = null
 var _sprite: Sprite2D = null
 var _rig: Variant = null
 var _hp_back: ColorRect = null
@@ -43,7 +49,13 @@ var _move_tween: Tween = null
 var _tone: Color = Color.WHITE
 var _pulse_t: float = 0.0
 var _flashing: bool = false
+## 3층 모션 상태 — play_motion으로 시작한 1개 트윈만 활성. 종료 시 Motion은 원위치·원배율 복귀.
+var _motion_pattern: String = ""
+var _motion_active: bool = false
+var _last_motion_duration: float = 0.0
+var _warned_motion_pattern: bool = false
 const DIM_TONE := Color(0.72, 0.75, 0.83, 1.0)
+const FLASH_TINT := Color(2.4, 2.4, 2.4, 1.0)
 
 
 func setup(p_mon: Dictionary, p_scale: float, p_facing: int, p_show_hp: bool = true) -> void:
@@ -65,17 +77,22 @@ func _build_if_needed() -> void:
 	_visual.modulate = _tone
 	add_child(_visual)
 
+	## 3층 모션용 노드 — Body·HarnessRig를 통째로 움직인다(Visual.scale은 턴 강조·facing 담당).
+	_motion = Node2D.new()
+	_motion.name = "Motion"
+	_visual.add_child(_motion)
+
 	_sprite = Sprite2D.new()
 	_sprite.name = "Body"
 	_sprite.centered = true
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_visual.add_child(_sprite)
+	_motion.add_child(_sprite)
 
 	_rig = RIG_SCENE.instantiate()
 	_rig.name = "HarnessRig"
 	_rig.position = Vector2(-48.0, -48.0)  # 96×96 캔버스 좌상단을 스프라이트 중심에 맞춤
 	# show_part_overlays는 기본 false(파츠 덧씌우기 OFF) — 등급 오라/반짝이만 표시된다.
-	_visual.add_child(_rig)
+	_motion.add_child(_rig)
 
 	_hp_back = ColorRect.new()
 	_hp_back.name = "HpBack"
@@ -210,13 +227,14 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-func flash(duration: float = 0.2) -> void:
+func flash(duration: float = 0.2, tint: Color = FLASH_TINT) -> void:
+	## 기존 시그니처 호환 — tint 기본값은 흰색 2.4배. 2층 VFX가 붙으면 속성 light×2 색을 넘긴다.
 	if _visual == null:
 		return
 	if _flash_tween != null and _flash_tween.is_valid():
 		_flash_tween.kill()
 	_flashing = true
-	_visual.modulate = Color(2.4, 2.4, 2.4, 1.0)
+	_visual.modulate = tint
 	_flash_tween = create_tween()
 	_flash_tween.tween_property(_visual, "modulate", _tone, maxf(0.05, duration))
 	_flash_tween.tween_callback(func() -> void:
@@ -227,27 +245,180 @@ func flash(duration: float = 0.2) -> void:
 
 
 func lunge(offset: Vector2, duration: float = 0.12) -> void:
-	if _visual == null:
+	## 기존 API 유지(왕복 2×duration, QUAD OUT) — 3층 play_motion("lunge")과 별개.
+	if _motion == null:
 		return
-	if _move_tween != null and _move_tween.is_valid():
-		_move_tween.kill()
-	_visual.position = Vector2.ZERO
+	_kill_move_tween()
+	_motion.position = Vector2.ZERO
+	_motion.scale = Vector2.ONE
+	_motion_pattern = "legacy_lunge"
+	_motion_active = true
+	_last_motion_duration = maxf(0.03, duration) + maxf(0.04, duration)
 	_move_tween = create_tween()
 	_move_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_move_tween.tween_property(_visual, "position", offset, maxf(0.03, duration))
-	_move_tween.tween_property(_visual, "position", Vector2.ZERO, maxf(0.04, duration))
+	_move_tween.tween_property(_motion, "position", offset, maxf(0.03, duration))
+	_move_tween.tween_property(_motion, "position", Vector2.ZERO, maxf(0.04, duration))
+	_move_tween.tween_callback(_on_motion_finished)
 
 
 func hop(height: float = -4.0, duration: float = 0.1) -> void:
-	if _visual == null:
+	## 기존 API 유지(제자리 도약 왕복) — 3층 play_motion("jump")과 별개.
+	if _motion == null:
 		return
-	if _move_tween != null and _move_tween.is_valid():
-		_move_tween.kill()
-	_visual.position = Vector2.ZERO
+	_kill_move_tween()
+	_motion.position = Vector2.ZERO
+	_motion.scale = Vector2.ONE
+	_motion_pattern = "legacy_hop"
+	_motion_active = true
+	_last_motion_duration = maxf(0.03, duration) * 2.0
 	_move_tween = create_tween()
 	_move_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_move_tween.tween_property(_visual, "position", Vector2(0.0, height), duration)
-	_move_tween.tween_property(_visual, "position", Vector2.ZERO, duration)
+	_move_tween.tween_property(_motion, "position", Vector2(0.0, height), duration)
+	_move_tween.tween_property(_motion, "position", Vector2.ZERO, duration)
+	_move_tween.tween_callback(_on_motion_finished)
+
+
+# ---- 3층: 1장 도트 트윈 모션 4패턴 + 피격 넉백 ----
+
+func _motion_presets() -> Dictionary:
+	var gd: Node = get_node_or_null("/root/GameData")
+	if gd != null:
+		var v: Variant = gd.get("motion_presets")
+		if typeof(v) == TYPE_DICTIONARY and not (v as Dictionary).is_empty():
+			return v
+	var path := "res://data/motion_presets.json"
+	if FileAccess.file_exists(path):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			return parsed
+	return {}
+
+
+func _step_time(t: float, speed_mult: float) -> float:
+	## 배속(1x/2x)은 모든 단계 시간을 /speed — 2x에서 정확히 1/2가 되도록 하한만 0.01초로 둔다.
+	return maxf(0.01, t / maxf(1.0, speed_mult))
+
+
+func _kill_move_tween() -> void:
+	if _move_tween != null and _move_tween.is_valid():
+		_move_tween.kill()
+	_move_tween = null
+
+
+func _on_motion_finished() -> void:
+	if _motion != null:
+		_motion.position = Vector2.ZERO
+		_motion.scale = Vector2.ONE
+	_motion_pattern = ""
+	_motion_active = false
+	_move_tween = null
+
+
+func is_motion_playing() -> bool:
+	return _motion_active and _move_tween != null and _move_tween.is_valid() and _move_tween.is_running()
+
+
+func play_motion(pattern: String, dir_x: float = 1.0, speed_mult: float = 1.0, distance: float = -1.0, total_time: float = -1.0) -> void:
+	## 4패턴: lunge(웅크림→돌진→복귀) / cast(뒤·위→반동→복귀) / jump(도약→스쿼시) / roar(젖힘→전진+확대→진동).
+	## 모르는 패턴은 경고 1회만 남기고 무동작. 중복 호출 시 진행 중 이동 트윈은 죽이고 새로 시작한다.
+	## dir_x: 전진 방향(아군 +1, 적 -1). distance: lunge 돌진 거리 D / jump 도약 높이 H(기본값은 프리셋).
+	## total_time(1x 초) > 0이면 그 총 시간에 맞춰 복귀/반동 단계를 조정한다.
+	if _motion == null:
+		return
+	var presets := _motion_presets()
+	var motions: Dictionary = presets.get("motions", {})
+	if not motions.has(pattern):
+		if not _warned_motion_pattern:
+			_warned_motion_pattern = true
+			push_warning("UnitView.play_motion: 알 수 없는 패턴 '%s' — 무동작" % pattern)
+		return
+	_kill_move_tween()
+	_motion.position = Vector2.ZERO
+	_motion.scale = Vector2.ONE
+	var spd := maxf(1.0, speed_mult)
+	var d := 1.0 if dir_x >= 0.0 else -1.0
+	var cfg: Dictionary = motions[pattern]
+	_motion_pattern = pattern
+	_motion_active = true
+	_move_tween = create_tween()
+	var total := 0.0
+	match pattern:
+		"lunge":
+			var antic := float(cfg.get("anticipation", 3.0))
+			var t_a := _step_time(float(cfg.get("anticipation_time", 0.02)), spd)
+			var t_f := _step_time(float(cfg.get("forward_time", 0.07)), spd)
+			var t_r := _step_time(float(cfg.get("return_time", 0.05)), spd)
+			if total_time > 0.0:
+				t_r = maxf(0.01, total_time / spd - t_a - t_f)
+			var dist := distance if distance > 0.0 else 22.0
+			_move_tween.tween_property(_motion, "position", Vector2(-d * antic, 0.0), t_a).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_move_tween.tween_property(_motion, "position", Vector2(d * dist, 0.0), t_f).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_move_tween.tween_property(_motion, "position", Vector2.ZERO, t_r).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			total = t_a + t_f + t_r
+		"cast":
+			var back := float(cfg.get("back", 2.0))
+			var lift := float(cfg.get("lift", 2.0))
+			var recoil := float(cfg.get("recoil", 4.0))
+			var t_b := _step_time(float(cfg.get("back_time", 0.05)), spd)
+			var t_rc := _step_time(float(cfg.get("recoil_time", 0.06)), spd)
+			var t_ret := _step_time(float(cfg.get("return_time", 0.05)), spd)
+			_move_tween.tween_property(_motion, "position", Vector2(-d * back, -lift), t_b).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_move_tween.tween_property(_motion, "position", Vector2(d * recoil, 0.0), t_rc).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_move_tween.tween_property(_motion, "position", Vector2.ZERO, t_ret).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			total = t_b + t_rc + t_ret
+		"jump":
+			var h := distance if distance > 0.0 else float(cfg.get("height", 8.0))
+			var t_rise := _step_time(float(cfg.get("rise_time", 0.07)), spd)
+			var t_fall := _step_time(float(cfg.get("fall_time", 0.07)), spd)
+			var sq_t := maxf(0.01, float(cfg.get("squash_time", 0.04)) / spd)
+			var half := sq_t * 0.5
+			_move_tween.tween_property(_motion, "position", Vector2(0.0, -h), t_rise).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_move_tween.tween_property(_motion, "position", Vector2.ZERO, t_fall).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			_move_tween.tween_property(_motion, "scale", Vector2(float(cfg.get("squash_x", 1.06)), float(cfg.get("squash_y", 0.92))), half).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_move_tween.tween_property(_motion, "scale", Vector2.ONE, sq_t - half).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			total = t_rise + t_fall + sq_t
+		"roar":
+			var back2 := float(cfg.get("back", 3.0))
+			var fwd := float(cfg.get("forward", 5.0))
+			var sc := float(cfg.get("scale", 1.08))
+			var vib := float(cfg.get("vibrate", 1.5))
+			var vib_n := maxi(1, int(cfg.get("vibrate_count", 2)))
+			var t_b2 := _step_time(float(cfg.get("back_time", 0.06)), spd)
+			var t_f2 := _step_time(float(cfg.get("forward_time", 0.08)), spd)
+			var t_v := maxf(0.02, float(cfg.get("vibrate_time", 0.08)) / spd)
+			var half_v := t_v * 0.5
+			_move_tween.tween_property(_motion, "position", Vector2(-d * back2, 0.0), t_b2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_move_tween.tween_property(_motion, "position", Vector2(d * fwd, 0.0), t_f2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_move_tween.parallel().tween_property(_motion, "scale", Vector2(sc, sc), t_f2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			for k in range(vib_n):
+				_move_tween.tween_property(_motion, "position", Vector2(d * (fwd + vib), 0.0), half_v)
+				_move_tween.tween_property(_motion, "position", Vector2(d * (fwd - vib), 0.0), half_v)
+			total = t_b2 + t_f2 + t_v * float(vib_n)
+	_last_motion_duration = total
+	_move_tween.tween_callback(_on_motion_finished)
+
+
+func knockback(dir_x: float = 1.0, dist: float = 3.0, speed_mult: float = 1.0) -> void:
+	## 피격 넉백(시각 전용) — 공격자 반대 방향으로 dist px 밀렸다가 0.10초에 복귀.
+	## 적이 맞으면 +x, 아군이 맞으면 -x. 진행 중 모션 트윈은 대체한다.
+	if _motion == null:
+		return
+	_kill_move_tween()
+	_motion.position = Vector2.ZERO
+	_motion.scale = Vector2.ONE
+	var d := 1.0 if dir_x >= 0.0 else -1.0
+	var spd := maxf(1.0, speed_mult)
+	var out_t := maxf(0.01, 0.06 / spd)
+	var back_t := maxf(0.01, 0.10 / spd)
+	_motion_pattern = "knockback"
+	_motion_active = true
+	_last_motion_duration = out_t + back_t
+	_move_tween = create_tween()
+	_move_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_move_tween.tween_property(_motion, "position", Vector2(d * dist, 0.0), out_t)
+	_move_tween.tween_property(_motion, "position", Vector2.ZERO, back_t)
+	_move_tween.tween_callback(_on_motion_finished)
+	queue_redraw()
 
 
 func _draw_dashed_ellipse(radii: Vector2, dashes: int, col: Color, width: float) -> void:
