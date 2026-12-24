@@ -23,6 +23,7 @@ const WorldTouchScript := preload("res://scripts/world/world_touch.gd")
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const DefenseScript := preload("res://scripts/defense/defense.gd")
 const UiKit := preload("res://scripts/ui/ui_style.gd")
+const GuideBanner := preload("res://scripts/ui/guide_banner.gd")
 
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/WorldHud.tscn")
 const MENU_SCENE: PackedScene = preload("res://scenes/ui/MenuDrawer.tscn")
@@ -130,6 +131,10 @@ func _ready() -> void:
 	_hud = HUD_SCENE.instantiate()
 	hud_layer.add_child(_hud)
 	_hud.menu_requested.connect(_on_menu_requested)
+	var guide_banner := GuideBanner.new()
+	guide_banner.blocked = _is_ui_blocking
+	guide_banner.position = Vector2(8.0, 32.0)
+	hud_layer.add_child(guide_banner)
 	_hud.set_player_tile(GameState.tx, GameState.ty, WorldMap.MAP_W, WorldMap.MAP_H)
 
 	# ---- 터치 조작 (조이스틱 + A) ----

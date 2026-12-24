@@ -5,6 +5,7 @@ extends Node
 
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const GardenRules := preload("res://scripts/garden/garden_rules.gd")
+const GuideRules := preload("res://scripts/core/guide_rules.gd")
 
 signal gold_changed(amount: int)
 signal party_changed()
@@ -37,6 +38,8 @@ var bases: Dictionary = {}
 var discovered: Dictionary = {"gold": true}
 var harness_bag: Array[Dictionary] = []
 var garden: Dictionary = {}
+## 첫 할 일 안내 진행: {"step": 단계 번호, "crafted"·"defended": 해낸 일}
+var guide: Dictionary = GuideRules.new_guide()
 
 
 func _ready() -> void:
@@ -54,6 +57,7 @@ func new_game() -> void:
 	discovered = {"gold": true}
 	harness_bag.clear()
 	garden = GardenRules.new_garden()
+	guide = GuideRules.new_guide()
 	_place_at_town_spawn(START_TOWN_ID)
 	gold_changed.emit(gold)
 	party_changed.emit()
@@ -208,8 +212,33 @@ func craft_harness(slot: String, grade: String) -> String:
 		return "재료가 부족해요."
 	spend_gold(int(recipe["gold"]))
 	add_harness(BattleRules.roll_harness(slot, grade, "정원"))
+	guide["crafted"] = true
 	garden_changed.emit()
 	return ""
+
+
+# ---- 첫 할 일 안내 (단계와 조건은 guide_rules.gd) ----
+
+func guide_step() -> Dictionary:
+	## 지금 할 일. 모두 끝냈으면 빈 딕셔너리.
+	var step := int(guide["step"])
+	return GuideRules.STEPS[step] if step < GuideRules.STEPS.size() else {}
+
+
+func advance_guide() -> String:
+	## 지금 할 일을 끝냈으면 보상을 주고 다음 단계로 넘긴 뒤 보상 문구를 돌려준다. 아니면 "".
+	var step := guide_step()
+	if step.is_empty() or not GuideRules.is_done(step["id"], self):
+		return ""
+	guide["step"] = int(guide["step"]) + 1
+	add_gold(int(step.get("gold", 0)))
+	for id in step.get("bag", {}):
+		bag[id] = int(bag.get(id, 0)) + int(step["bag"][id])
+	for id in step.get("stock", {}):
+		garden["stock"][id] = int(garden["stock"][id]) + int(step["stock"][id])
+	bag_changed.emit()
+	save_game()
+	return step["reward_text"]
 
 
 # ---- UI용 상태 변경 API (장비·스킬·소모품) ----
@@ -385,6 +414,7 @@ func to_dict() -> Dictionary:
 		"discovered": discovered,
 		"harness_bag": harness_bag,
 		"garden": garden,
+		"guide": guide,
 	}
 
 
@@ -455,6 +485,8 @@ func from_dict(raw: Dictionary) -> void:
 	for entry in data.get("harness_bag", []):
 		if typeof(entry) == TYPE_DICTIONARY:
 			harness_bag.append(entry)
+
+	GuideRules.sanitize(data.get("guide"), self)
 
 	gold_changed.emit(gold)
 	party_changed.emit()

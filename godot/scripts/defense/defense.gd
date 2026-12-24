@@ -540,6 +540,7 @@ func _finish_win() -> void:
 		return
 	finished = true
 	Sound.play("win")
+	GameState.guide["defended"] = true
 	var tname := str(town.get("name", town_id))
 
 	# Quality Score (0~100): HP 35 + 최소 침범 거리 25 + 시간 20 + 스킬 절제 20

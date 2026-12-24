@@ -8,6 +8,7 @@ signal garden_closed()
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const GardenRules := preload("res://scripts/garden/garden_rules.gd")
 const UnitViewScript := preload("res://scripts/battle/unit_view.gd")
+const GuideBanner := preload("res://scripts/ui/guide_banner.gd")
 const UiKit := preload("res://scripts/ui/ui_style.gd")
 
 const SPRITE_DIR := "res://assets/sprites/"
@@ -191,9 +192,15 @@ func _build_panel() -> void:
 	panel.anchor_bottom = 1.0
 	panel.offset_left = -PANEL_WIDTH
 	panel.offset_top = TOP_BAR
+	var column := VBoxContainer.new()
+	panel.add_child(column)
 	_panel_box = VBoxContainer.new()
+	_panel_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_panel_box.add_theme_constant_override("separation", 5)
-	panel.add_child(_panel_box)
+	column.add_child(_panel_box)
+	var guide_banner := GuideBanner.new()
+	guide_banner.step_completed.connect(_refresh_all)
+	column.add_child(guide_banner)
 
 
 # ---- 갱신 ----
