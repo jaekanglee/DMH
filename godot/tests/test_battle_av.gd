@@ -86,6 +86,7 @@ func _main() -> void:
 	print("=== Battle integration tests ===")
 	await _test_battle_start_and_timeline()
 	await _test_battle_double_speed_turns()
+	_test_battle_pace()
 	await _test_battle_no_turn_skip_and_enemy_indicator()
 	await _test_battle_cooldown_ticks_on_own_turn()
 	await _test_battle_ult_flow()
@@ -615,6 +616,24 @@ func _test_battle_start_and_timeline() -> void:
 		_check(not cur_view.dimmed, "current enemy not dimmed")
 	b.free()
 	await get_tree().process_frame
+
+
+func _test_battle_pace() -> void:
+	## 1x는 예전 속도의 절반, 2x가 예전 1x와 같다. 적은 1x에서 0.8초 넘게 뜸을 들인 뒤 행동한다.
+	var b := _new_battle([1], [12])
+	b.set_process(false)
+	for c in [[1, 0.8, 0.1], [2, 0.4, 0.1]]:
+		b.speed = int(c[0])
+		b.allies[0]["mon"]["hp"] = 9999
+		b.allies[0]["mon"]["maxHp"] = 9999
+		b.enemies[0]["av"] = -1.0
+		b._begin_next_turn()
+		b._process(float(c[1]))
+		_eq_str(b.current_side, "enemy", "pace: enemy still waiting at %dx after %.1fs" % [c[0], c[1]])
+		_eq_int(int(b.allies[0]["mon"]["hp"]), 9999, "pace: no damage yet at %dx" % c[0])
+		b._process(float(c[2]))
+		_check(int(b.allies[0]["mon"]["hp"]) < 9999, "pace: enemy acts right after at %dx" % c[0])
+	b.free()
 
 
 func max_init_spd(b: Control) -> float:
