@@ -23,12 +23,21 @@ var _title_label: Label
 var _evolve_btn: Button
 ## 진화 확인을 기다리는 도트몬 uid — 되돌릴 수 없어 같은 버튼을 두 번 눌러야 진화한다.
 var _evolve_confirm_uid: String = ""
+## 맨 앞으로 · 잠금 · 놓아주기 버튼 줄과, 그 자리에 대신 뜨는 놓아주기 확인 줄
+var _manage_row: HBoxContainer
+var _front_btn: Button
+var _lock_btn: Button
+var _release_btn: Button
+var _release_row: HBoxContainer
+var _release_label: Label
+var _release_yes: Button
+var _release_no: Button
+var _release_asking: bool = false
 var _empty_label: Label
 var _body_row: HBoxContainer
 var _sprite_rect: TextureRect
 var _rig_holder: Node2D
 var _rig: Variant = null
-var _name_label: Label
 var _meta_row: HBoxContainer
 var _hp_label: Label
 var _hp_bar: ProgressBar
@@ -56,6 +65,7 @@ func _ready() -> void:
 func set_party_index(idx: int) -> void:
 	party_index = idx
 	_evolve_confirm_uid = ""
+	_release_asking = false
 	if _shell_ready:
 		_refresh()
 
@@ -70,8 +80,8 @@ func _build_shell() -> void:
 	var outer := MarginContainer.new()
 	outer.add_theme_constant_override("margin_left", 14)
 	outer.add_theme_constant_override("margin_right", 14)
-	outer.add_theme_constant_override("margin_top", 10)
-	outer.add_theme_constant_override("margin_bottom", 10)
+	outer.add_theme_constant_override("margin_top", 6)
+	outer.add_theme_constant_override("margin_bottom", 6)
 	add_child(outer)
 	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -95,6 +105,8 @@ func _build_shell() -> void:
 	_evolve_btn.pressed.connect(_on_evolve_pressed)
 	title_row.add_child(_evolve_btn)
 
+	_build_manage_rows(title_row)
+
 	var close_btn := UiKit.make_button("목록")
 	close_btn.pressed.connect(_on_close_pressed)
 	title_row.add_child(close_btn)
@@ -116,7 +128,7 @@ func _build_shell() -> void:
 	var left_card := PanelContainer.new()
 	left_card.custom_minimum_size = Vector2(158, 0)
 	left_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_card.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_SOFT, 1, 14, UiKit.COLOR_CARD_BG, 8, 8))
+	left_card.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_SOFT, 1, 14, UiKit.COLOR_CARD_BG, 8, 4))
 	_body_row.add_child(left_card)
 
 	var left_col := VBoxContainer.new()
@@ -145,10 +157,6 @@ func _build_shell() -> void:
 	stage.add_child(_rig_holder)
 	_rig = RIG_SCENE.instantiate()
 	_rig_holder.add_child(_rig)
-
-	_name_label = UiKit.make_label("", 13, UiKit.COLOR_GOLD)
-	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	left_col.add_child(_name_label)
 
 	_meta_row = HBoxContainer.new()
 	_meta_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -195,10 +203,69 @@ func _build_shell() -> void:
 	_bonus_label = UiKit.make_label("", 9, UiKit.COLOR_TEXT_MUTED)
 	right_col.add_child(_bonus_label)
 
-	var tip := UiKit.make_label("장비를 씌우면 왼쪽 미리보기와 룩이 바로 반영돼요!", 8, UiKit.COLOR_CYAN_SOFT)
-	right_col.add_child(tip)
-
 	_build_skill_section(column)
+
+
+func _build_manage_rows(title_row: HBoxContainer) -> void:
+	_manage_row = HBoxContainer.new()
+	_manage_row.add_theme_constant_override("separation", 6)
+	title_row.add_child(_manage_row)
+	_front_btn = UiKit.make_button("맨 앞으로")
+	_front_btn.pressed.connect(_on_front_pressed)
+	_manage_row.add_child(_front_btn)
+	_lock_btn = UiKit.make_button("")
+	_lock_btn.pressed.connect(func() -> void: GameState.toggle_lock(party_index))
+	_manage_row.add_child(_lock_btn)
+	_release_btn = UiKit.make_button("놓아주기")
+	_release_btn.pressed.connect(_set_release_asking.bind(true))
+	_manage_row.add_child(_release_btn)
+
+	# 취소를 놓아주기 버튼이 있던 오른쪽 끝에 두어, 실수로 두 번 눌러도 놓아주지 않게 한다.
+	_release_row = HBoxContainer.new()
+	_release_row.add_theme_constant_override("separation", 6)
+	title_row.add_child(_release_row)
+	_release_label = UiKit.make_label("", 10, UiKit.COLOR_GOLD_SOFT)
+	_release_row.add_child(_release_label)
+	_release_yes = UiKit.make_button("놓아주기", false, true)
+	_release_yes.pressed.connect(_on_release_confirmed)
+	_release_row.add_child(_release_yes)
+	_release_no = UiKit.make_button("")
+	_release_no.pressed.connect(_set_release_asking.bind(false))
+	_release_row.add_child(_release_no)
+
+
+func _set_release_asking(asking: bool) -> void:
+	_release_asking = asking
+	_evolve_confirm_uid = ""
+	_refresh_evolve_button()
+	_refresh_manage_rows()
+
+
+func _on_front_pressed() -> void:
+	var idx := party_index
+	party_index = 0
+	GameState.move_to_front(idx)
+
+
+func _on_release_confirmed() -> void:
+	if GameState.release_mon(party_index) == "":
+		Sound.play("coin")
+		closed.emit()
+
+
+func _refresh_manage_rows() -> void:
+	var mon := _current_mon()
+	_release_row.visible = _release_asking and not mon.is_empty()
+	# 진화 확인 문구가 길어서 확인하는 동안은 자리를 비켜 준다.
+	_manage_row.visible = not _release_asking and not mon.is_empty() and _evolve_confirm_uid == ""
+	if mon.is_empty():
+		return
+	_front_btn.disabled = party_index == 0
+	_lock_btn.text = "잠금 풀기" if GameState.is_locked(mon) else "잠그기"
+	var error := GameState.release_error(party_index)
+	_release_yes.visible = error == ""
+	_release_no.text = "취소" if error == "" else "확인"
+	_release_label.text = error if error != "" else "되돌릴 수 없어요. +%dG, 장비는 가방으로" % GameState.release_value(mon)
 
 
 func _build_skill_section(parent: VBoxContainer) -> void:
@@ -234,6 +301,7 @@ func _on_evolve_pressed() -> void:
 	if _evolve_confirm_uid != uid:
 		_evolve_confirm_uid = uid
 		_refresh_evolve_button()
+		_refresh_manage_rows()
 		return
 	_evolve_confirm_uid = ""
 	if GameState.evolve_mon(party_index) == "":
@@ -243,7 +311,7 @@ func _on_evolve_pressed() -> void:
 func _refresh_evolve_button() -> void:
 	var mon := _current_mon()
 	var evo := BattleRules.evolution_of(mon)
-	_evolve_btn.visible = not evo.is_empty()
+	_evolve_btn.visible = not evo.is_empty() and not _release_asking
 	if evo.is_empty():
 		return
 	_evolve_btn.disabled = not BattleRules.can_evolve(mon)
@@ -287,6 +355,7 @@ func _refresh() -> void:
 	var has_mon := not mon.is_empty()
 	_empty_label.visible = not has_mon
 	_refresh_evolve_button()
+	_refresh_manage_rows()
 	_body_row.visible = has_mon
 	if not has_mon:
 		_title_label.text = "몬스터 상세"
@@ -302,8 +371,6 @@ func _refresh() -> void:
 
 	_sprite_rect.texture = UiKit.load_species_texture(species_id, bool(mon.get("rare", false)))
 	_apply_rig(species_id, UiKit.mon_harness(mon))
-
-	_name_label.text = mon_name
 
 	UiKit.clear_children(_meta_row)
 	var el_id := str(GameData.get_species(species_id).get("el", "neutral"))
@@ -507,10 +574,8 @@ func _make_slot_card(slot: String, entry: Variant) -> PanelContainer:
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_child(name_label)
 		col.add_child(UiKit.make_label(UiKit.harness_stats_text(item), 9, UiKit.COLOR_TEXT_MUTED))
-		col.add_child(UiKit.make_label("탭해서 변경", 8, UiKit.COLOR_GOLD_SOFT))
 	else:
 		col.add_child(UiKit.make_label("장착된 장비 없음", 9, UiKit.COLOR_TEXT_DIM))
-		col.add_child(UiKit.make_label("탭해서 장착", 8, UiKit.COLOR_CYAN_SOFT))
 
 	UiKit.ignore_mouse_recursive(card)
 	UiKit.set_hover_style(card, normal, hover)
