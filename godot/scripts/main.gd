@@ -290,8 +290,7 @@ func _start_new_game(species_id: int) -> void:
 	WorldScene.reset_world_session()
 	WorldScene.queue_intro_dialog([
 		"%s(이)가 파트너가 되었어요!" % str(sp.get("name", "파트너")),
-		"먼저 풀숲에서 별빛볼로 동료를 모아 보세요. 혼자서는 습격을 막기 어려워요!",
-		"동료가 생기면 마을의 거점 코어에 A를 눌러 거점으로 삼으세요. 정원에서 일을 맡기고 습격도 막을 수 있어요.",
+		"왼쪽 위 「할 일」을 하나씩 따라가 보세요. 끝낼 때마다 보상을 받아요!",
 	])
 	_enter_world()
 
