@@ -589,6 +589,54 @@ static func skill_cooldown_for(sk: Dictionary) -> int:
 	return 2 if power >= 55.0 else (1 if power >= 40.0 else 0)
 
 
+static func support_targets(units: Array, sk: Dictionary) -> Array:
+	## 지원 스킬(effect가 있는 스킬) 대상: 범위면 생존 동료 전원, 단일이면 HP 비율이 가장 낮은 생존 동료 1명.
+	var living := units.filter(func(u: Dictionary) -> bool: return int(u["mon"].get("hp", 0)) > 0)
+	if str(sk.get("kind", "single")) == "aoe" or living.is_empty():
+		return living
+	var weakest: Dictionary = living[0]
+	for u in living:
+		if hp_ratio(u) < hp_ratio(weakest):
+			weakest = u
+	return [weakest]
+
+
+static func hp_ratio(unit: Dictionary) -> float:
+	return float(unit["mon"].get("hp", 0)) / maxf(1.0, float(unit["mon"].get("maxHp", 1)))
+
+
+static func apply_support(unit: Dictionary, sk: Dictionary) -> int:
+	## 회복 또는 보호막을 걸고 실제로 늘어난 양을 돌려준다. 보호막은 겹치지 않고 큰 쪽만 남는다.
+	var mon: Dictionary = unit["mon"]
+	var amount := maxi(1, int(round(float(mon["maxHp"]) * float(sk["power"]) / 100.0)))
+	if str(sk["effect"]) == "shield":
+		var shield := int(unit.get("shield", 0))
+		unit["shield"] = maxi(shield, amount)
+		return int(unit["shield"]) - shield
+	var hp := int(mon["hp"])
+	mon["hp"] = mini(int(mon["maxHp"]), hp + amount)
+	return int(mon["hp"]) - hp
+
+
+static func take_damage(unit: Dictionary, dmg: int) -> int:
+	## 보호막이 먼저 막고 남은 피해만 HP에서 뺀다. HP에 들어간 피해를 돌려준다.
+	var shield := int(unit.get("shield", 0))
+	unit["shield"] = maxi(0, shield - dmg)
+	var through := maxi(0, dmg - shield)
+	unit["mon"]["hp"] = maxi(0, int(unit["mon"].get("hp", 0)) - through)
+	return through
+
+
+static func skill_power_text(sk: Dictionary) -> String:
+	var power := int(round(float(sk.get("power", 20))))
+	match str(sk.get("effect", "")):
+		"heal":
+			return "회복 %d%%" % power
+		"shield":
+			return "보호 %d%%" % power
+	return "위력 %d" % power
+
+
 static func do_side_dmg(att: Dictionary, def: Dictionary, power: float, el: String, is_ult: bool = false) -> Dictionary:
 	## index.html doSideDmg() 그대로:
 	## base = (lv×1.15 + power×0.42) × (atk / max(5, def)) × elMult × STAB × (0.9~1.1)

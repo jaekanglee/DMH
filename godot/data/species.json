@@ -367,12 +367,12 @@
       },
       "single": [
         "tackle",
-        "leafDart",
-        "vineSnap"
+        "starHeal",
+        "leafDart"
       ],
       "aoe": [
         "leafStorm",
-        "splashWave"
+        "healRain"
       ],
       "extraPouch": [
         "waterArrow",
@@ -534,12 +534,12 @@
         "voltFang"
       ],
       "aoe": [
-        "shockWave",
-        "thunderNova"
+        "lightVeil",
+        "shockWave"
       ],
       "extraPouch": [
         "quickFang",
-        "darkPulse"
+        "thunderNova"
       ],
       "pal": {
         "O": "#1c1d24",
@@ -694,8 +694,8 @@
       },
       "single": [
         "bite",
-        "shadowClaw",
-        "iceShard"
+        "starHeal",
+        "shadowClaw"
       ],
       "aoe": [
         "darkPulse",

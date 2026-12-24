@@ -391,9 +391,11 @@ func _defender_cast(d: Dictionary) -> void:
 			target_idx = i
 	var mon: Dictionary = d["mon"]
 	var use_aoe: bool = enemies.size() >= 2 and randf() < AOE_CHANCE
-	var pool: Array = mon.get("aoe", []) if use_aoe else mon.get("single", [])
+	var pool := _castable(mon.get("aoe", []) if use_aoe else mon.get("single", []))
 	if pool.is_empty():
-		pool = mon.get("single", []) if not (mon.get("single", []) as Array).is_empty() else ["tackle"]
+		pool = _castable(mon.get("single", []))
+	if pool.is_empty():
+		pool = ["tackle"]
 	var sk_id := str(pool[randi() % pool.size()])
 	var sk: Dictionary = GameData.get_skill(sk_id)
 	var col := _el_color(str(sk.get("el", "neutral")))
@@ -402,6 +404,11 @@ func _defender_cast(d: Dictionary) -> void:
 	var dv = d.get("view")
 	if dv != null and is_instance_valid(dv):
 		dv.hop(-4.0, 0.1)
+
+	if sk.has("effect"):
+		core_hp = minf(core_max, core_hp + float(sk["core"]))
+		effects.append({"type": "aoe", "x": CORE_X, "y": CORE_Y, "r": 18.0, "col": Color("#4ade80"), "t": 0.32})
+		return
 
 	var target: Dictionary = enemies[target_idx]
 	var power := float(sk.get("power", 20))
@@ -425,6 +432,12 @@ func _defender_cast(d: Dictionary) -> void:
 		target["hp"] = float(target["hp"]) - dmg2
 		target["hitFlash"] = 0.14
 		_flash_enemy(target)
+
+
+func _castable(ids: Array) -> Array:
+	## 디펜스에서는 도트몬이 피해를 입지 않으므로 지원 스킬은 코어를 회복한다. 회복할 것이 없으면 고르지 않는다.
+	var core_hurt := core_hp > 0.0 and core_hp < core_max
+	return ids.filter(func(id: Variant) -> bool: return core_hurt or not GameData.get_skill(str(id)).has("effect"))
 
 
 func _flash_enemy(e: Dictionary) -> void:
