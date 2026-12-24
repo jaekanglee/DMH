@@ -1058,6 +1058,10 @@ func _test_ball_target_turn_consumption() -> void:
 				saw_fail = true
 				var expected_party := party_before + (1 if int(b.enemies[success_idx]["mon"]["hp"]) <= 0 else 0)
 				_eq_int(GameState.party.size(), expected_party, "ball throw: failure keeps party size")
+		else:
+			# 실패를 보려던 적이 운 좋게 잡혔으면 되돌리고 다시 던진다(난수 시드에 의존하지 않게).
+			b.enemies[fail_idx]["mon"]["hp"] = 500
+			GameState.party.pop_back()
 	_check(saw_fail, "ball throw: failure case exercised (turn and ball still consumed)")
 	_check(saw_success, "ball throw: success case exercised on chosen enemy")
 	b.free()
@@ -1778,6 +1782,9 @@ func _new_battle_party(species_ids: Array, n_enemies: int, level: int = 12) -> C
 
 
 func _force_enemy_turn(b: Control, enemy_idx: int = 0) -> void:
+	## 표적·피해 배율만 검증하도록 적 스킬을 쿨타임 없는 단일기(몸통박치기)로 고정한다.
+	b.enemies[enemy_idx]["mon"]["single"] = ["tackle"]
+	b.enemies[enemy_idx]["mon"]["aoe"] = []
 	b.phase = "combat"
 	b.finished = false
 	b.current_side = "enemy"
@@ -1843,9 +1850,8 @@ func _test_enemy_ai_targets_front_tank() -> void:
 	rng_t.seed = 7
 	bt.enemy_target_rng = rng_t
 	var et: Dictionary = bt.enemies[0]
-	var el_t := str(GameData.get_species(int(et["mon"].get("speciesId", 1))).get("el", "neutral"))
 	seed(4242)
-	var raw_t := BattleRules.do_side_dmg(et["mon"], at["mon"], BattleScript.ENEMY_ATTACK_POWER, el_t)
+	var raw_t := BattleRules.do_side_dmg(et["mon"], at["mon"], float(GameData.get_skill("tackle")["power"]) * BattleScript.ENEMY_SKILL_POWER_MULT, "neutral")
 	var expect_t := BattleRules.enemy_hit_damage(int(raw_t["dmg"]), at)
 	_eq_int(expect_t, int(round(float(raw_t["dmg"]) * 0.88)), "enemy ai: front tank mitigation is raw*0.88")
 	seed(4242)
@@ -1865,9 +1871,8 @@ func _test_enemy_ai_targets_front_tank() -> void:
 	rng_b.seed = 7
 	bb.enemy_target_rng = rng_b
 	var eb: Dictionary = bb.enemies[0]
-	var el_b := str(GameData.get_species(int(eb["mon"].get("speciesId", 1))).get("el", "neutral"))
 	seed(4242)
-	var raw_b := BattleRules.do_side_dmg(eb["mon"], ab["mon"], BattleScript.ENEMY_ATTACK_POWER, el_b)
+	var raw_b := BattleRules.do_side_dmg(eb["mon"], ab["mon"], float(GameData.get_skill("tackle")["power"]) * BattleScript.ENEMY_SKILL_POWER_MULT, "neutral")
 	seed(4242)
 	bb._process(0.0)
 	_eq_int(500 - int(ab["mon"]["hp"]), int(raw_b["dmg"]), "enemy ai: back ranged ally takes full raw damage")

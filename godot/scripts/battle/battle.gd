@@ -43,7 +43,8 @@ const UNIT_RING_RADIUS := Vector2(15.0, 5.0)
 const STAGE_SAFE_TOP := 62.0
 const STAGE_DOCK_GAP := 142.0
 const ENEMY_FIRST_DELAY := 0.42
-const ENEMY_ATTACK_POWER := 18.0
+## 적이 쓰는 스킬의 위력 배율(아군 스킬 대비).
+const ENEMY_SKILL_POWER_MULT := 1.0
 const TURN_PREVIEW_COUNT := 6
 const CATCH_BASE := 0.36
 const CATCH_HP_BONUS := 0.56
@@ -230,12 +231,17 @@ static func stage_slot_position(side: String, idx: int, count: int, viewport_siz
 # ---- 전투 시작 ----
 
 func _start_wild_battle() -> void:
-	## index.html startWildBattle(): 1~5마리 무리, 타일별 출현 풀·레벨, dex.seen 기록.
+	## index.html startWildBattle(): 1~5마리 무리(초반엔 생존 파티 + 1 이하), 타일별 출현 풀·레벨, dex.seen 기록.
 	var table: Dictionary = SPAWN_TABLE.get(tile_type, SPAWN_TABLE["g"])
 	var pool: Array = table["pool"]
 	var min_lv := int(table["min"])
 	var max_lv := int(table["max"])
-	var count := BattleRules.rand_int(1, 5)
+	## 파티가 적은 초반에는 무리 크기를 생존 파티 + 1마리로 제한한다(혼자면 최대 2마리).
+	var living := 0
+	for m in GameState.party:
+		if int(m.get("hp", 0)) > 0:
+			living += 1
+	var count := BattleRules.rand_int(1, mini(5, living + 1))
 	for i in range(count):
 		var sp_id := int(pool[randi() % pool.size()])
 		var lv := BattleRules.rand_int(min_lv, max_lv)
@@ -380,6 +386,8 @@ func _begin_combat_phase() -> void:
 	# 전투 시작: 생존 유닛 전원의 초기 av = AV_BASE / spd, 공정 동점 처리용 tie_roll 부여
 	for u_v in _all_units():
 		var u: Dictionary = u_v
+		if not u.has("cds"):
+			u["cds"] = {}
 		u["av"] = BattleRules.initial_av(u["mon"])
 		u["tie_roll"] = randf()
 	selected_ally = -1
@@ -483,12 +491,12 @@ func _begin_next_turn() -> void:
 	current_side = str(picked.get("side", "ally"))
 	current_idx = int(picked.get("idx", -1))
 	enemy_timer = 0.0
+	var cds_v: Variant = picked.get("cds")
+	if typeof(cds_v) == TYPE_DICTIONARY:
+		BattleRules.tick_cooldowns(cds_v)
 	if current_side == "ally":
 		turn_side = "player"
 		selected_ally = current_idx
-		var cds_v: Variant = picked.get("cds")
-		if typeof(cds_v) == TYPE_DICTIONARY:
-			BattleRules.tick_cooldowns(cds_v)
 	else:
 		turn_side = "enemy"
 		selected_ally = -1
@@ -695,19 +703,55 @@ func _process(delta: float) -> void:
 		## 행동자가 그사이 쓰러졌면(포획 등) 건너뛰고 다음 턴으로.
 		_begin_next_turn()
 		return
-	## 적 AI 단일 공격 표적: 앞열 탱커 가중치를 높게(2.0) 두어 진형이 의미를 갖게 한다.
-	## enemy_target_rng가 있으면 결정적 시드로 추첨(테스트용).
-	var target_idx := BattleRules.pick_enemy_target_idx(allies, _enemy_target_roll())
-	if target_idx < 0:
+	var living_a: Array[int] = []
+	for i in range(allies.size()):
+		if int(allies[i]["mon"].get("hp", 0)) > 0:
+			living_a.append(i)
+	if living_a.is_empty():
 		_check_battle_outcome()
 		return
+	var sk_id := _pick_enemy_skill(actor, living_a.size())
+	var sk: Dictionary = GameData.get_skill(sk_id)
+	actor["cds"][sk_id] = BattleRules.skill_cooldown_for(sk)
+	var targets := living_a
+	if str(sk.get("kind", "single")) != "aoe":
+		## 단일 공격 표적: 앞열 탱커 가중치를 높게(2.0) 두어 진형이 의미를 갖게 한다.
+		## enemy_target_rng가 있으면 결정적 시드로 추첨(테스트용).
+		targets = [BattleRules.pick_enemy_target_idx(allies, _enemy_target_roll())]
 	var ev = actor.get("view")
 	if ev != null and is_instance_valid(ev):
 		ev.lunge(Vector2(-20.0, 0.0), 0.1 / float(speed))
-	var target: Dictionary = allies[target_idx]
-	var e_sp: Dictionary = GameData.get_species(int(actor["mon"].get("speciesId", 1)))
-	var el := str(e_sp.get("el", "neutral"))
-	var res := BattleRules.do_side_dmg(actor["mon"], target["mon"], ENEMY_ATTACK_POWER, el)
+	var el := str(sk.get("el", "neutral"))
+	_popup(Vector2(actor["x"], actor["y"] - 30.0), str(sk.get("name", "")), _el_color(el), 0.8, 11)
+	for ti in targets:
+		_apply_enemy_hit(actor, allies[ti], float(sk.get("power", 20)) * ENEMY_SKILL_POWER_MULT, el)
+	party_gauge = minf(_gauge_max(), party_gauge + _gauge_gain("hit"))
+	_shake = maxf(_shake, 2.6 if targets.size() > 1 else 1.6)
+	_check_battle_outcome()
+	if finished:
+		return
+	_finish_unit_turn(actor)
+
+
+func _pick_enemy_skill(actor: Dictionary, target_count: int) -> String:
+	## 적 AI 스킬 선택: 쿨타임이 끝난 스킬 중 총 위력(범위는 위력 × 생존 아군 수)이 가장 큰 것.
+	var best := "tackle"
+	var best_score := -1.0
+	for sk_id in _ally_skill_ids(actor["mon"]):
+		if int(actor["cds"].get(sk_id, 0)) > 0:
+			continue
+		var sk: Dictionary = GameData.get_skill(sk_id)
+		var score := float(sk.get("power", 20))
+		if str(sk.get("kind", "single")) == "aoe":
+			score *= float(target_count)
+		if score > best_score:
+			best_score = score
+			best = sk_id
+	return best
+
+
+func _apply_enemy_hit(actor: Dictionary, target: Dictionary, power: float, el: String) -> void:
+	var res := BattleRules.do_side_dmg(actor["mon"], target["mon"], power, el)
 	var dmg: int = BattleRules.enemy_hit_damage(int(res["dmg"]), target)
 	target["mon"]["hp"] = maxi(0, int(target["mon"].get("hp", 0)) - dmg)
 	var tv = target.get("view")
@@ -717,14 +761,8 @@ func _process(delta: float) -> void:
 		if int(target["mon"].get("hp", 0)) <= 0:
 			tv.visible = false
 			tv.set_turn_indicator("none")
-	party_gauge = minf(_gauge_max(), party_gauge + _gauge_gain("hit"))
-	_proj_fx(Vector2(actor["x"], actor["y"]), Vector2(target["x"], target["y"]), Color("#ff7b7b"), 0.24 / float(speed))
+	_proj_fx(Vector2(actor["x"], actor["y"]), Vector2(target["x"], target["y"]), _el_color(el), 0.24 / float(speed))
 	_popup(Vector2(target["x"], target["y"] - 22.0), str(dmg), Color("#ff9b9b"), 0.65, 13)
-	_shake = maxf(_shake, 1.6)
-	_check_battle_outcome()
-	if finished:
-		return
-	_finish_unit_turn(actor)
 
 
 # ---- 승리 / 패배 / 도망 ----

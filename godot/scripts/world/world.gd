@@ -19,6 +19,7 @@ const WorldCanvasScript := preload("res://scripts/world/world_canvas.gd")
 const WorldPlayerScript := preload("res://scripts/world/world_player.gd")
 const WorldTouchScript := preload("res://scripts/world/world_touch.gd")
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
+const DefenseScript := preload("res://scripts/defense/defense.gd")
 const UiKit := preload("res://scripts/ui/ui_style.gd")
 
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/WorldHud.tscn")
@@ -404,6 +405,9 @@ func _open_base_dialog(town_id: String) -> void:
 
 func _request_defense(town_id: String) -> void:
 	if _leaving:
+		return
+	if not GameState.party.any(func(m: Dictionary) -> bool: return int(m.get("hp", 0)) > 0):
+		_show_dialog(["싸울 수 있는 도트몬이 없어요! 치유의 샘에서 회복한 뒤 다시 도전하세요."])
 		return
 	_leaving = true
 	defense_requested.emit(town_id)
@@ -909,7 +913,7 @@ func _open_bases_panel() -> void:
 			UiKit.COLOR_GOLD if on else (UiKit.COLOR_TEXT if disc else UiKit.COLOR_TEXT_DIM)))
 		if disc:
 			var wl: Array = tw.get("waveLv", [2, 4])
-			var wave_count := 7 + GameState.claimed_base_count() * 2
+			var wave_count := DefenseScript.wave_count(GameState.claimed_base_count())
 			info.add_child(UiKit.make_label("권장 Lv %d~%d · 웨이브 %d마리" % [int(wl[0]), int(wl[1]), wave_count], 9, UiKit.COLOR_TEXT_MUTED))
 			var go_btn := UiKit.make_button("이동")
 			go_btn.add_theme_font_size_override("font_size", 9)
