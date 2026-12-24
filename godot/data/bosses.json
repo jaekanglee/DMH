@@ -1,5 +1,6 @@
 {
   "restSeconds": 1800,
+  "rematch": {"level": 2, "gold": 0.2, "gear": 0.06, "sGradeWins": 2},
   "bosses": {
     "harbor": {"name": "파도 대왕", "species": 2, "level": 12, "zone": "물결항구", "tile": [116, 76],
       "hp": 7.0, "atk": 2.4, "spd": 1.8, "minions": [4, 7], "minionLevel": 10, "grade": "A", "gold": 400},

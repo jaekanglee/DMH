@@ -1052,8 +1052,8 @@ static func _roll_floor(minv: int, maxv: int, floor_ratio: float) -> int:
 	return randi_range(int(round(float(minv) + float(maxv - minv) * floor_ratio)), maxv)
 
 
-static func roll_harness(slot: String, grade: String, town_name: String) -> Dictionary:
-	## index.html rollHarness() 그대로 — 등급 rollFloor만큼 옵션 하한을 올린다.
+static func roll_harness(slot: String, grade: String, town_name: String, bonus: float = 0.0) -> Dictionary:
+	## index.html rollHarness() 그대로 — 등급 rollFloor만큼 옵션 하한을 올린다. bonus는 능력치에 더하는 비율.
 	var data = _data()
 	var hdata: Dictionary = data.harness if data != null else {}
 	var floor_map: Dictionary = hdata.get("rollFloor", {"C": 0.0, "B": 0.25, "A": 0.5, "S": 0.78})
@@ -1071,9 +1071,9 @@ static func roll_harness(slot: String, grade: String, town_name: String) -> Dict
 		"slot": slot,
 		"grade": grade,
 		"name": "%s %s" % [town_name, str(meta.get("baseName", "수호의 하네스"))],
-		"hp": _roll_floor(hp_min, hp_max, f),
-		"atk": _roll_floor(atk_min, atk_max, f),
-		"def": _roll_floor(def_min, def_max, f),
+		"hp": int(round(_roll_floor(hp_min, hp_max, f) * (1.0 + bonus))),
+		"atk": int(round(_roll_floor(atk_min, atk_max, f) * (1.0 + bonus))),
+		"def": int(round(_roll_floor(def_min, def_max, f) * (1.0 + bonus))),
 	}
 
 

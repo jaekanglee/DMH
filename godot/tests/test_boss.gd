@@ -24,6 +24,9 @@ func _ready() -> void:
 	_test_old_save_dex()
 	_test_win_reward()
 	_test_lose_and_flee_give_nothing()
+	_test_rematch()
+	_test_rematch_battle()
+	_test_rematch_save()
 	_test_world_challenge()
 	_test_main_starts_boss_battle()
 	if had_save:
@@ -142,6 +145,58 @@ func _test_lose_and_flee_give_nothing() -> void:
 		b.free()
 
 
+func _test_rematch() -> void:
+	for id in GameData.bosses:
+		_setup()
+		var base: Dictionary = GameData.bosses[id]
+		var first: Dictionary = GameState.boss_now(id)
+		_check(["level", "minionLevel", "gold", "grade"].all(func(k: String) -> bool: return first[k] == base[k]) and first["gearBonus"] == 0.0, "%s: first fight is unchanged" % id)
+		var last := first
+		for wins in range(1, 60):
+			GameState.boss_wins[id] = wins
+			var now: Dictionary = GameState.boss_now(id)
+			_check(int(now["level"]) >= int(last["level"]) and int(now["gold"]) >= int(last["gold"]) and now["gearBonus"] >= last["gearBonus"], "%s: never gets worse (%d)" % [id, wins])
+			last = now
+		_check(int(last["level"]) == BattleRules.MAX_LEVEL and int(last["minionLevel"]) < BattleRules.MAX_LEVEL, "%s: stops at the top level" % id)
+		_check(last["grade"] == "S", "%s: S gear later on" % id)
+		_check(int(base["level"]) < 20 and int(GameData.bosses[id]["gold"]) == int(base["gold"]), "%s: data is not touched" % id)
+
+
+func _test_rematch_battle() -> void:
+	_setup()
+	GameState.boss_wins["harbor"] = 4
+	var now: Dictionary = GameState.boss_now("harbor")
+	var b := _battle("harbor")
+	_check(int(b.enemies[0]["mon"]["level"]) == int(now["level"]) and int(b.enemies[1]["mon"]["level"]) == int(now["minionLevel"]), "rematch: stronger enemies")
+	b._begin_combat_phase()
+	for e in b.enemies:
+		e["mon"]["hp"] = 0
+	b._check_battle_outcome()
+	_check(GameState.boss_wins["harbor"] == 5, "rematch: win counted")
+	_check(GameState.gold >= GameState.START_GOLD + int(now["gold"]), "rematch: more gold")
+	_check(GameState.harness_bag[0]["grade"] == "S", "rematch: better gear")
+	_check("Lv.%d" % int(GameState.boss_now("harbor")["level"]) in b.msg_text, "rematch: tells the next level")
+	b.free()
+	seed(3)
+	var plain := 0
+	var strong := 0
+	for i in range(200):
+		plain += int(BattleRules.roll_harness("body", "S", "x")["hp"])
+		strong += int(BattleRules.roll_harness("body", "S", "x", 0.5)["hp"])
+	_check(absf(float(strong) / float(plain) - 1.5) < 0.05, "rematch: gear bonus raises stats")
+
+
+func _test_rematch_save() -> void:
+	_setup()
+	GameState.boss_wins["pass"] = 3
+	GameState.from_dict(JSON.parse_string(JSON.stringify(GameState.to_dict())))
+	_check(GameState.boss_wins == {"pass": 3}, "rematch: saved")
+	GameState.from_dict({"bosses": {"harbor": NOW}})
+	_check(GameState.boss_wins == {"harbor": 1}, "rematch: old save counts beaten bosses once")
+	GameState.new_game()
+	_check(GameState.boss_wins.is_empty(), "rematch: new game")
+
+
 func _text(node: Node) -> String:
 	var out := ""
 	for l in node.find_children("*", "Label", true, false):
@@ -160,6 +215,11 @@ func _test_world_challenge() -> void:
 	var tile: Array = GameData.bosses["harbor"]["tile"]
 	w.interact_at(int(tile[0]), int(tile[1]))
 	_check("파도 대왕" in _text(w._overlay) and "Lv.12" in _text(w._overlay), "world: challenge window")
+	w._close_overlay()
+	GameState.boss_wins["harbor"] = 2
+	w.interact_at(int(tile[0]), int(tile[1]))
+	var text := _text(w._overlay)
+	_check("Lv.%d" % int(GameState.boss_now("harbor")["level"]) in text and "2번" in text, "world: rematch window")
 	w._challenge_boss("harbor")
 	_check(asked == ["harbor"], "world: challenge starts the battle")
 	w.free()

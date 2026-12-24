@@ -249,7 +249,7 @@ func _start_wild_battle() -> void:
 
 func _add_boss_enemies() -> void:
 	## 보스는 앞열 첫 자리에 서고 능력치에 배율이 붙는다.
-	var boss: Dictionary = GameData.bosses[boss_id]
+	var boss := GameState.boss_now(boss_id)
 	var mon := BattleRules.make_mon(int(boss["species"]), int(boss["level"]))
 	mon["name"] = str(boss["name"])
 	mon["maxHp"] = int(round(float(mon["maxHp"]) * float(boss["hp"])))
@@ -1053,7 +1053,7 @@ func _win_wild_battle() -> void:
 		full_exp += float(lv) * BattleRules.EXP_PER_ENEMY_LEVEL
 		gold += lv * BattleRules.GOLD_PER_ENEMY_LEVEL
 	if boss_id != "":
-		gold += int(GameData.bosses[boss_id]["gold"])
+		gold += int(GameState.boss_now(boss_id)["gold"])
 	GameState.add_gold(gold)
 	var learned_notes: Array[String] = []
 	var evolvable: Array[String] = []
@@ -1099,12 +1099,17 @@ func _win_wild_battle() -> void:
 
 func _give_boss_reward() -> String:
 	## 보스 처치 보상: 정해진 등급의 장비 1개. 보스는 잠시 쉬러 간다.
-	var boss: Dictionary = GameData.bosses[boss_id]
+	var boss := GameState.boss_now(boss_id)
+	GameState.boss_wins[boss_id] = int(GameState.boss_wins.get(boss_id, 0)) + 1
 	GameState.bosses[boss_id] = int(Time.get_unix_time_from_system())
 	var slot := str(BattleRules.SLOT_ORDER.pick_random())
-	var item := BattleRules.roll_harness(slot, str(boss["grade"]), str(boss["zone"]))
+	var item := BattleRules.roll_harness(slot, str(boss["grade"]), str(boss["zone"]), float(boss["gearBonus"]))
 	GameState.add_harness(item)
-	return "보스 격파: %s! [%s] %s 하네스 획득 (%s)" % [boss["name"], boss["grade"], UiKit.slot_label(slot), UiKit.harness_stats_text(item)]
+	var text := "보스 격파: %s! [%s] %s 하네스 획득 (%s)" % [boss["name"], boss["grade"], UiKit.slot_label(slot), UiKit.harness_stats_text(item)]
+	var next_level := int(GameState.boss_now(boss_id)["level"])
+	if next_level > int(boss["level"]):
+		text += "\n다음에는 Lv.%d로 더 강해져서 돌아와요." % next_level
+	return text
 
 
 func _on_win_confirm() -> void:
