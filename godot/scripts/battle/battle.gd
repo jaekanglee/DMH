@@ -6,13 +6,16 @@ extends Control
 ##   deploy(출현 적 확인·최대 5마리 출전 편성·도망) → combat(AV(행동치) 개별 턴제:
 ##   av = 10000/spd가 가장 작은 유닛 1마리가 행동 → 행동이 끝나면 av 재설정 후 다음 1위로 즉시 넘어감.
 ##   차례가 아군이면 플레이어가 그 아군으로 스킬/궁극기/볼/도망을 선택, 적군이면 0.42초 뒤 그 적 1마리만 공격)
-##   ↔ ult_select → msg(승리/패배 메시지) → battle_finished(result) 로 Main에 알림.
+##   ↔ ult_select(합동 궁극기 조합) / ball_select(별빛볼 대상 지정 — 적을 직접 탭, 취소 시 무소모)
+##   → msg(승리/패배 메시지) → battle_finished(result) 로 Main에 알림.
 ##   · 피해식: BattleRules.do_side_dmg (STAB ×1.18 · 상성 · 0.9~1.1 변동)
 ##   · 스킬 턴 쿨타임 0~3(자기 턴 시작 때 1 감소) + 왼쪽→오른쪽 채워지는 원소색 게이지
 ##   · 상단 턴 순서 바: 실제 AV 시뮬레이션으로 다음 6턴 미리보기
+##   · 무대 배치: 상단 6턴 바 아래 ~ 하단 도크 위 안전 영역 중앙에 5v5 전원이 들어오도록 자동 계산
 ##   · 현재 턴 유닛 강조: 이중 발광 링 + 머리 위 ▼ 화살표 + 비활성 유닛 차분한 톤
+##   · 스킬 버튼 부제: 단일/범위 · 위력 N · READY 또는 쿨 N턴
 ##   · 파티 게이지(0~100): 단일 +13 · 범위 +18 · 피격 +8 → 100%에서 합동 궁극기
-##   · 별빛볼 포획(체력 비례 성공률) · 1x/2x 배속 · 도망
+##   · 별빛볼 포획: 볼(N) → ball_select에서 적을 직접 탭해 투척(성공·실패 모두 볼 1개 + 현재 턴 소모) · 1x/2x 배속 · 도망
 ##   · 승리 보상: EXP Σ(lv×14) · 골드 Σ(lv×24) · 생존 아군 신뢰도 +1 · 레벨업 재계산
 ##   · 패배: 금빛마을 스폰 복귀 + 파티 회복
 
@@ -23,10 +26,18 @@ const UnitViewScript := preload("res://scripts/battle/unit_view.gd")
 const UiKit := preload("res://scripts/ui/ui_style.gd")
 
 const BG_PATH := "res://assets/sprites/battle_bg.png"
-const STAGE_X_SCALE := 3.4
-const STAGE_Y_SCALE := 2.3
-const STAGE_Y_OFFSET := 4.0
-const UNIT_SCALE := 0.625
+const STAGE_X_SCALE := 4.2
+const STAGE_Y_SCALE := 1.2
+## 세로 위치는 안전 영역 중앙 기준으로 자동 계산한 뒤 이 값만큼 아래로 미세 이동한다.
+const STAGE_Y_OFFSET := 0.0
+## 유닛 발밑/머리 위 마커 여백(로컬 px) — 5v5 전체가 들어오도록 UNIT_SCALE과 함께 축소.
+const UNIT_SCALE := 0.55
+const UNIT_HP_OFFSET_Y := -34.0
+const UNIT_SHADOW_Y := 20.0
+const UNIT_RING_RADIUS := Vector2(15.0, 5.0)
+## 세로 안전 영역: 상단 6턴 순서 바(CenterContainer offset_bottom 54) + 여백 8 ~ 하단 도크 상단(-134) - 여백 8
+const STAGE_SAFE_TOP := 62.0
+const STAGE_DOCK_GAP := 142.0
 const ENEMY_FIRST_DELAY := 0.42
 const ENEMY_ATTACK_POWER := 18.0
 const TURN_PREVIEW_COUNT := 6
@@ -44,7 +55,8 @@ const SPAWN_TABLE := {
 ## Main이 씬을 만들고 add_child 하기 전에 지정한다: "g" | "f" | "s"
 var tile_type: String = "g"
 
-var phase: String = "deploy"  # deploy | combat | ult_select | msg
+var phase: String = "deploy"  # deploy | combat | ult_select | ball_select | msg
+var ball_target_idx: int = -1  # ball_select 모드에서 마지막으로 탭한 적 인덱스(연출·테스트 참고용)
 var enemies: Array[Dictionary] = []
 var allies: Array[Dictionary] = []
 var picked_idxs: Array[int] = []
@@ -161,11 +173,29 @@ func _el_pill(el_id: String, font_size: int = 8) -> PanelContainer:
 
 
 func _stage_pos(side: String, idx: int, count: int) -> Vector2:
-	## index.html sideSlotPos(160×144 논리)을 화면 좌표로 확장.
-	## 뷰포트 폭이 넓은 기기(aspect=expand)에서도 스테이지가 씬 중앙에 오도록 현재 뷰포트 폭을 쓴다.
+	## index.html sideSlotPos(160×144 논리)을 현재 뷰포트 좌표로 확장.
+	return stage_slot_position(side, idx, count, get_viewport_rect().size)
+
+
+static func stage_slot_position(side: String, idx: int, count: int, viewport_size: Vector2) -> Vector2:
+	## 뷰포트 폭이 넓은 기기(aspect=expand)에서도 스테이지가 씬 중앙에 오도록 뷰포트 폭을 쓴다.
+	## 세로는 유닛 전체 실루엣(머리 위 ▼ 화살표 윗끝 ~ 발밑 이중 링 아랫끝)이
+	## 상단 6턴 순서 바(하단 54) 아래 ~ 하단 도크(상단 = 높이-134) 위 안전 영역 안에 들어오도록 블록을 중앙 정렬한다.
 	var lp := BattleRules.side_slot_pos(side, idx, count)
-	var center_x := get_viewport_rect().size.x * 0.5
-	return Vector2(center_x + (lp.x - 80.0) * STAGE_X_SCALE, STAGE_Y_OFFSET + lp.y * STAGE_Y_SCALE)
+	var center_x := viewport_size.x * 0.5
+	var ys_min := lp.y
+	var ys_max := lp.y
+	for i in range(count):
+		var sy := BattleRules.side_slot_pos(side, i, count).y
+		ys_min = minf(ys_min, sy)
+		ys_max = maxf(ys_max, sy)
+	var top_ext := UnitViewScript.arrow_top_for(UNIT_HP_OFFSET_Y)
+	var bottom_ext := UnitViewScript.ring_bottom_for(UNIT_SHADOW_Y, UNIT_RING_RADIUS)
+	var band_top := STAGE_SAFE_TOP
+	var band_bottom := viewport_size.y - STAGE_DOCK_GAP
+	var anchor_y := (band_top + band_bottom) * 0.5 + STAGE_Y_OFFSET - (bottom_ext + top_ext) * 0.5
+	var y_mid := (ys_min + ys_max) * 0.5
+	return Vector2(center_x + (lp.x - 80.0) * STAGE_X_SCALE, anchor_y + (lp.y - y_mid) * STAGE_Y_SCALE)
 
 
 # ---- 전투 시작 ----
@@ -202,6 +232,14 @@ func _start_wild_battle() -> void:
 	_refresh_ui()
 
 
+func _configure_view_footprint(v) -> void:
+	## 5v5 전원이 안전 영역에 들어오도록 HP바·발밑 링 오프셋을 축소한다(setup 전에 호출).
+	v.hp_offset_y = UNIT_HP_OFFSET_Y
+	v.shadow_y = UNIT_SHADOW_Y
+	v.ring_size = UNIT_RING_RADIUS
+	v.shadow_size = Vector2(14.0, 4.5)
+
+
 func _spawn_enemy_views(count: int) -> void:
 	## 적 유닛 뷰 생성(디펜스 배치 시에는 아직 아군 뷰 없음).
 	for i in range(enemies.size()):
@@ -216,6 +254,7 @@ func _spawn_enemy_views(count: int) -> void:
 		_stage.add_child(v)
 		v.position = pos
 		v.ally = false
+		_configure_view_footprint(v)
 		v.setup(e["mon"], UNIT_SCALE, 1, true)
 		e["view"] = v
 
@@ -243,6 +282,7 @@ func _begin_combat_phase() -> void:
 		_stage.add_child(v)
 		v.position = pos
 		v.ally = true
+		_configure_view_footprint(v)
 		v.setup(m, UNIT_SCALE, -1, true)
 		allies.append({"mon": m, "partyIdx": p_idx, "x": pos.x, "y": pos.y, "cds": cds, "view": v, "side": "ally", "idx": i, "av": 0.0, "tie_roll": 0.0})
 	# 전투 시작: 생존 유닛 전원의 초기 av = AV_BASE / spd, 공정 동점 처리용 tie_roll 부여
@@ -280,14 +320,17 @@ func _ally_skill_ids(mon: Dictionary) -> Array:
 
 func _apply_turn_indicators() -> void:
 	## 현재 턴 유닛만 발밑 링·머리 위 ▼ 화살표로 강조하고 나머지는 차분한 톤으로 낮춘다.
-	var live_phase := (phase == "combat" or phase == "ult_select") and not finished
+	## ball_select 모드에서는 생존 적 전원을 탭 가능한 타깃 강조로 켜고 밝게 둔다.
+	var live_phase := (phase == "combat" or phase == "ult_select" or phase == "ball_select") and not finished
+	var ball_mode := phase == "ball_select" and not finished
 	var active_ally := live_phase and current_side == "ally"
-	var active_enemy := live_phase and current_side == "enemy"
+	var active_enemy := live_phase and current_side == "enemy" and not ball_mode
 	for i in range(allies.size()):
 		var a: Dictionary = allies[i]
 		var v = a.get("view")
 		if v == null or not is_instance_valid(v):
 			continue
+		v.set_targetable(false)
 		var alive := int(a["mon"].get("hp", 0)) > 0
 		if not alive:
 			v.set_turn_indicator("none")
@@ -306,12 +349,19 @@ func _apply_turn_indicators() -> void:
 		var alive := int(e["mon"].get("hp", 0)) > 0
 		if not alive:
 			v.set_turn_indicator("none")
+			v.set_targetable(false)
 			v.set_dimmed(true)
+		elif ball_mode:
+			v.set_turn_indicator("none")
+			v.set_targetable(true)
+			v.set_dimmed(false)
 		elif active_enemy and i == current_idx:
 			v.set_turn_indicator("enemy")
+			v.set_targetable(false)
 			v.set_dimmed(false)
 		else:
 			v.set_turn_indicator("none")
+			v.set_targetable(false)
 			v.set_dimmed(live_phase)
 
 
@@ -583,28 +633,118 @@ func _advance_msg() -> void:
 		cb.call()
 
 
-# ---- 포획 (index.html tryCatch) ----
+# ---- 포획 (별빛볼 대상 지정 → 투척) ----
 
-func _try_catch() -> void:
-	if phase != "combat" or finished:
-		return
+func _living_enemy_idxs() -> Array[int]:
+	var out: Array[int] = []
+	for i in range(enemies.size()):
+		if int(enemies[i]["mon"].get("hp", 0)) > 0:
+			out.append(i)
+	return out
+
+
+func _can_enter_ball_select() -> bool:
+	if finished or phase != "combat":
+		return false
+	if turn_side != "player" or current_side != "ally":
+		return false
 	if int(GameState.bag.get("ball", 0)) <= 0:
-		_toast("별빛볼이 없어요!")
+		return false
+	return not _living_enemy_idxs().is_empty()
+
+
+func _on_ball_button_pressed() -> void:
+	## 볼(N) 버튼: combat이면 대상 지정 모드로 진입, ball_select이면 취소.
+	if phase == "ball_select":
+		_cancel_ball_select()
+	else:
+		_enter_ball_select()
+
+
+func _enter_ball_select() -> void:
+	## 별빛볼 대상 지정 모드 — 아군 턴 · 볼 1개 이상 · 생존 적 있을 때만 진입. 턴·볼은 소모하지 않는다.
+	if not _can_enter_ball_select():
+		if phase == "combat" and not finished and turn_side == "player" and current_side == "ally" and int(GameState.bag.get("ball", 0)) <= 0:
+			_toast("별빛볼이 없어요!")
 		return
-	var living: Array[Dictionary] = []
-	for e in enemies:
-		if int(e["mon"].get("hp", 0)) > 0:
-			living.append(e)
-	if living.is_empty():
+	ball_target_idx = -1
+	phase = "ball_select"
+	_refresh_ui()
+
+
+func _cancel_ball_select() -> void:
+	## 대상 지정 취소 — 볼도 턴도 소모하지 않고 원래 combat 대기로 복귀.
+	if phase != "ball_select":
 		return
-	# 체력 비율이 가장 낮은 적 자동 선택
-	living.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a["mon"].get("hp", 0)) / maxf(1.0, float(a["mon"].get("maxHp", 1))) \
-			< float(b["mon"].get("hp", 0)) / maxf(1.0, float(b["mon"].get("maxHp", 1))))
-	var target: Dictionary = living[0]
-	if not GameState.use_bag_item("ball", 1):
+	ball_target_idx = -1
+	phase = "combat"
+	_refresh_ui()
+
+
+func _enemy_at_point(point: Vector2) -> int:
+	## 화면 좌표(point, 배틀 루트 로컬)에서 가장 가까운 생존 적 인덱스. 없으면 -1.
+	var p := point - _stage.position
+	var best := -1
+	var best_d := INF
+	for i in range(enemies.size()):
+		var e: Dictionary = enemies[i]
+		if int(e["mon"].get("hp", 0)) <= 0:
+			continue
+		var ex := float(e["x"])
+		var ey := float(e["y"])
+		## 몸통 + 머리 위 HP바·화살표 + 발밑 링까지 포함하는 터치 영역
+		if absf(p.x - ex) > 32.0 or p.y < ey - 54.0 or p.y > ey + 30.0:
+			continue
+		var d := absf(p.x - ex) + absf(p.y - (ey - 8.0))
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
+func _gui_input(event: InputEvent) -> void:
+	## ball_select 모드에서 적 유닛을 직접 탭하면 그 적을 대상으로 볼을 던진다.
+	if phase != "ball_select" or finished:
 		return
+	var pos := Vector2.INF
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			pos = mb.position
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			pos = st.position
+	if pos == Vector2.INF:
+		return
+	var hit := _enemy_at_point(pos)
+	if hit >= 0:
+		accept_event()
+		_throw_ball_at(hit)
+
+
+func _throw_ball_at(enemy_idx: int) -> void:
+	## ball_select 모드에서 지정한 적 1마리에게 별빛볼을 던진다.
+	## 성공·실패와 무관하게 볼 1개와 현재 턴 아군의 턴을 소모한다.
+	if phase != "ball_select" or finished:
+		return
+	if current_side != "ally" or current_idx < 0 or current_idx >= allies.size():
+		return
+	if enemy_idx < 0 or enemy_idx >= enemies.size():
+		return
+	var target: Dictionary = enemies[enemy_idx]
 	var tmon: Dictionary = target["mon"]
+	if int(tmon.get("hp", 0)) <= 0:
+		return
+	if not GameState.use_bag_item("ball", 1):
+		ball_target_idx = -1
+		phase = "combat"
+		_toast("별빛볼이 없어요!")
+		_refresh_ui()
+		return
+	var actor: Dictionary = current_unit
+	ball_target_idx = enemy_idx
+	phase = "combat"
 	var max_hp := maxf(1.0, float(tmon.get("maxHp", 1)))
 	var rate := minf(CATCH_MAX, CATCH_BASE + (1.0 - float(tmon.get("hp", 0)) / max_hp) * CATCH_HP_BONUS)
 	_ball_throw_fx(Vector2(target["x"], target["y"]))
@@ -620,17 +760,19 @@ func _try_catch() -> void:
 		tmon["hp"] = 0
 		var tv = target.get("view")
 		if tv != null and is_instance_valid(tv):
+			tv.set_targetable(false)
 			tv.visible = false
 			tv.set_turn_indicator("none")
 			tv.refresh_hp()
 		GameState.save_game()
 		_toast("%s 테이밍 성공! (덱 %d마리)" % [str(tmon.get("name", "몬스터")), GameState.party.size()])
-		_check_battle_outcome()
-		if finished:
-			return
 	else:
-		_toast("앗! %s 저항!" % str(tmon.get("name", "몬스터")))
-	_refresh_ui()
+		_toast("잇! %s 저항!" % str(tmon.get("name", "몬스터")))
+	_check_battle_outcome()
+	if finished:
+		return
+	## 성공·실패 모두 현재 턴 아군의 턴을 소모하고 AV 큐의 다음 유닛으로 넘어간다.
+	_finish_unit_turn(actor)
 
 
 # ---- 합동 궁극기 (index.html fireFusionUltimate / resolveFusionUlt) ----
@@ -756,6 +898,9 @@ func _refresh_ui() -> void:
 		"ult_select":
 			_build_combat_ui()
 			_build_ult_select_ui()
+		"ball_select":
+			_build_combat_ui()
+			_build_ball_select_ui()
 		"msg":
 			_build_msg_ui()
 
@@ -1001,6 +1146,7 @@ func _build_combat_ui() -> void:
 
 	# 하단 도크
 	var dock := PanelContainer.new()
+	dock.name = "Dock"
 	dock.mouse_filter = Control.MOUSE_FILTER_STOP
 	dock.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_SOFT, 1, 14, Color(0.063, 0.086, 0.11, 0.9), 8, 5))
 	_ui_root.add_child(dock)
@@ -1038,8 +1184,16 @@ func _build_combat_ui() -> void:
 	speed_btn.pressed.connect(_toggle_speed)
 	gauge_row.add_child(speed_btn)
 	var ball_btn := UiKit.make_button("볼(%d)" % int(GameState.bag.get("ball", 0)))
+	ball_btn.name = "BallButton"
 	ball_btn.add_theme_font_size_override("font_size", 10)
-	ball_btn.pressed.connect(_try_catch)
+	var can_ball := false
+	if not finished and int(GameState.bag.get("ball", 0)) > 0:
+		if phase == "ball_select":
+			can_ball = true
+		elif phase == "combat" and turn_side == "player" and current_side == "ally" and not _living_enemy_idxs().is_empty():
+			can_ball = true
+	ball_btn.disabled = not can_ball
+	ball_btn.pressed.connect(_on_ball_button_pressed)
 	gauge_row.add_child(ball_btn)
 	var run_btn := UiKit.make_button("도망")
 	run_btn.add_theme_font_size_override("font_size", 10)
@@ -1061,6 +1215,38 @@ func _build_combat_ui() -> void:
 		var sel: Dictionary = allies[selected_ally]
 		for sk_id in _ally_skill_ids(sel["mon"]):
 			skill_row.add_child(_make_skill_button(str(sk_id), sel))
+
+
+## ball_select 모드 안내 배치: 상단 6턴 바 바로 아래 여백에 놓아 유닛을 가리지 않는다.
+func _build_ball_select_ui() -> void:
+	var center := CenterContainer.new()
+	center.name = "BallSelectBanner"
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.anchor_left = 0.0
+	center.anchor_right = 1.0
+	center.anchor_top = 0.0
+	center.offset_top = 56.0
+	center.offset_bottom = 92.0
+	_ui_root.add_child(center)
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_CYAN, 2, 12, Color(0.04, 0.07, 0.1, 0.94), 10, 3))
+	center.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(row)
+	var guide := UiKit.make_label("포획할 적을 선택하세요", 10, UiKit.COLOR_TEXT)
+	guide.name = "BallSelectGuide"
+	guide.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(guide)
+	var cancel_btn := UiKit.make_button("취소")
+	cancel_btn.name = "BallCancelButton"
+	cancel_btn.add_theme_font_size_override("font_size", 9)
+	cancel_btn.custom_minimum_size = Vector2(46, 22)
+	cancel_btn.pressed.connect(_cancel_ball_select)
+	row.add_child(cancel_btn)
 
 
 func _build_turn_timeline() -> void:
@@ -1119,7 +1305,7 @@ func _make_ally_card(i: int) -> PanelContainer:
 	var sp: Dictionary = GameData.get_species(sid)
 	var el_id := str(sp.get("el", "neutral"))
 	var dead: bool = int(mon.get("hp", 0)) <= 0
-	var is_turn: bool = not dead and current_side == "ally" and i == current_idx and (phase == "combat" or phase == "ult_select")
+	var is_turn: bool = not dead and current_side == "ally" and i == current_idx and (phase == "combat" or phase == "ult_select" or phase == "ball_select")
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = Vector2(0, 44)
@@ -1169,15 +1355,17 @@ func _make_ally_card(i: int) -> PanelContainer:
 
 func _make_skill_button(sk_id: String, ally: Dictionary) -> Button:
 	## 스킬 버튼: 원소색 왼쪽→오른쪽 채움 게이지(ProgressBar + StyleBoxFlat) · 턴 쿨타임 표시.
+	## 부제: "단일 · 위력 35 · READY" / "범위 · 위력 28 · 쿨 1턴" — 위력은 BattleRules.do_side_dmg에 그대로 쓰이는 skill.power 값.
 	var sk: Dictionary = GameData.get_skill(sk_id)
 	var kind := str(sk.get("kind", "single"))
 	var max_cd := BattleRules.skill_cooldown_for(sk)
 	var cd := int(ally["cds"].get(sk_id, 0))
 	var alive := int(ally["mon"].get("hp", 0)) > 0
-	var ready := cd <= 0 and alive
+	var ready := cd <= 0 and alive and phase == "combat"
 	var el_col := _el_color(str(sk.get("el", "neutral")))
 
 	var btn := Button.new()
+	btn.name = "Skill_%s" % sk_id
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.custom_minimum_size = Vector2(0, 40)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1208,9 +1396,11 @@ func _make_skill_button(sk_id: String, ally: Dictionary) -> Button:
 	name_label.offset_top = 1.0
 	name_label.offset_bottom = -13.0
 
-	var cd_text := "READY" if cd <= 0 else "%d턴" % cd
-	var sub_label := UiKit.make_label("%s · %s" % ["범위" if kind == "aoe" else "단일", cd_text], 7,
+	var cd_text := "READY" if cd <= 0 else "쿨 %d턴" % cd
+	var power_text := "위력 %d" % int(round(float(sk.get("power", 20))))
+	var sub_label := UiKit.make_label("%s · %s · %s" % ["범위" if kind == "aoe" else "단일", power_text, cd_text], 7,
 		UiKit.COLOR_GOLD_SOFT if ready else UiKit.COLOR_TEXT_DIM)
+	sub_label.name = "Sub"
 	sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	sub_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1516,3 +1706,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if phase == "ult_select":
 			get_viewport().set_input_as_handled()
 			_cancel_ult_select()
+		elif phase == "ball_select":
+			get_viewport().set_input_as_handled()
+			_cancel_ball_select()
