@@ -24,6 +24,11 @@ extends Node2D
 ## 좌우 반전은 최상위(예: MonsterSprite) 부모의 scale.x = -1로 처리한다. 그러면
 ## 앵커·레이어가 부모 기준으로 함께 반전된다. 이 리그는 스스로를 뒤집지 않는다.
 ##
+## 표시 정책(기본): 공통 파츠 PNG 4장 덧씌우기는 12종 체형과 어울리지 않아 기본 OFF
+## (show_part_overlays = false). 대신 착용 장비의 최고 등급 오라/반짝이만 절제해 그린다
+## (C·미장착은 표시 없음 → 원본 도트 그대로, B 초록 · A 파랑 · S 금빛).
+## 장비 스탯 합산·세트 판정·드롭은 이 리그가 관여하지 않는다(표시 전용).
+##
 ## 사용:
 ##   var rig: HarnessRig = preload("res://scenes/gear/HarnessRig.tscn").instantiate()
 ##   add_child(rig)
@@ -64,6 +69,38 @@ const FALLBACK_GRADE_PALETTE := {
 	"S": {"main": "#facc15", "dark": "#b45309", "light": "#fef9c3", "gem": "#fb7185"},
 }
 
+## 등급 오라 기준(최고 등급). C·미장착은 오라 없음.
+const AURA_GRADE_RANK := {"C": 0, "B": 1, "A": 2, "S": 3}
+const AURA_STYLES := {
+	"B": {"color": "#34d399", "sparkles": 2, "glow_alpha": 0.020, "sparkle_alpha": 0.50},
+	"A": {"color": "#38bdf8", "sparkles": 3, "glow_alpha": 0.026, "sparkle_alpha": 0.62},
+	"S": {"color": "#facc15", "sparkles": 4, "glow_alpha": 0.034, "sparkle_alpha": 0.78},
+}
+## 96×96 캔버스 기준 몸통 중심. 발밑 링(y>=60)과 겹치지 않게 위쪽 위주로 둔다.
+const AURA_CENTER := Vector2(48.0, 48.0)
+## 반짝이 후보 위치(몸통 중심 기준 오프셋). 앞에서부터 등급별 개수만큼 사용한다.
+const SPARKLE_OFFSETS := [
+	Vector2(-31.0, -30.0), Vector2(31.0, -27.0), Vector2(-36.0, -2.0), Vector2(36.0, 0.0),
+	Vector2(-18.0, -40.0), Vector2(19.0, -41.0), Vector2(-29.0, 17.0), Vector2(30.0, 15.0),
+]
+
+## false(기본)면 공통 파츠 PNG 4장(머리·몸·장갑·다리) 덧씌우기를 그리지 않는다.
+## true로 켜면 기존 파츠 레이어 표시(리그 노드·public API는 그대로 유지한다).
+@export var show_part_overlays: bool = false:
+	set(value):
+		if show_part_overlays == value:
+			return
+		show_part_overlays = value
+		if _ready_done and _last_species_id >= 0:
+			_apply(_last_species_id, _last_harness)
+## 장비 등급 오라/반짝이(B/A/S) 표시 여부. C·미장착은 어느 쪽이든 표시 없음.
+@export var show_grade_aura: bool = true:
+	set(value):
+		if show_grade_aura == value:
+			return
+		show_grade_aura = value
+		if _ready_done and _last_species_id >= 0:
+			_apply(_last_species_id, _last_harness)
 ## false로 두면 셰이더를 끄고 sprite.modulate = main_color 폴백을 사용한다.
 @export var use_tint_shader: bool = true
 ## 텍스처 필터는 리그 전체에 NEAREST 고정(픽셀 아트 크리스프).
@@ -77,6 +114,22 @@ var _materials: Dictionary = {}  # slot(String) → ShaderMaterial
 var _last_species_id: int = -1
 var _last_harness: Dictionary = {}
 var _ready_done: bool = false
+var _top_grade: String = ""
+var _full_set: bool = false
+var _aura_active: bool = false
+var _aura_color: Color = Color.WHITE
+var _sparkle_count: int = 0
+var _aura_node: Node2D = null
+var _aura_t: float = 0.0
+
+
+## 등급 오라·반짝이 전용 캔버스(가법 혼합). 리그 자체 z는 건드리지 않아 UI·전투 어디서나 보인다.
+class AuraCanvas extends Node2D:
+	var host = null
+
+	func _draw() -> void:
+		if host != null:
+			host._draw_aura(self)
 
 @onready var _head_anchor: Marker2D = $HeadAnchor
 @onready var _head_layer: Sprite2D = $HeadAnchor/HeadLayer
@@ -94,6 +147,8 @@ func _ready() -> void:
 	if keep_nearest_filter:
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
+	_ensure_aura_node()
+	set_process(false)
 	if ResourceLoader.exists(TINT_SHADER_PATH):
 		_tint_shader = load(TINT_SHADER_PATH) as Shader
 	if _tint_shader == null:
@@ -148,7 +203,8 @@ func _apply(species_id: int, harness: Dictionary) -> void:
 		var has_override: bool = ResourceLoader.exists(override_path)
 		var anchor_visible: bool = bool(slot_anchor.get("visible", true))
 		# visible:false는 오버라이드 PNG가 없을 때만 숨긴다.
-		var shown: bool = equipped and (anchor_visible or has_override)
+		# show_part_overlays=false(기본)면 파츠 덧씌우기 레이어는 텍스처도 읽지 않고 숨긴다.
+		var shown: bool = show_part_overlays and equipped and (anchor_visible or has_override)
 
 		var tex: Texture2D = null
 		if shown:
@@ -175,6 +231,8 @@ func _apply(species_id: int, harness: Dictionary) -> void:
 		var spread := float(slot_anchor.get("spread", 0.0))
 
 		_apply_slot(slot, shown, tex, pos, scl, spread, palette, tintable)
+
+	_update_aura(harness)
 
 
 func _apply_slot(slot: String, shown: bool, tex: Texture2D, pos: Vector2, scl: Vector2,
@@ -231,6 +289,183 @@ func _set_all_hidden() -> void:
 	for anchor in [_head_anchor, _body_anchor, _gloves_anchor, _legs_anchor]:
 		if anchor != null:
 			anchor.visible = false
+	_reset_aura()
+
+
+## ---- 등급 오라/반짝이 (표시 전용) ----
+
+## 착용 슬롯 중 최고 등급(C < B < A < S). 미장착이면 "".
+static func top_grade_of(harness: Variant) -> String:
+	var hd: Dictionary = harness if typeof(harness) == TYPE_DICTIONARY else {}
+	var best := ""
+	var best_rank := -1
+	for slot in SLOT_ORDER:
+		var raw: Variant = hd.get(slot, null)
+		if not (raw is Dictionary):
+			continue
+		var entry: Dictionary = raw
+		if entry.is_empty():
+			continue
+		var g := _normalize_grade(str(entry.get("grade", "C")))
+		var r := int(AURA_GRADE_RANK.get(g, 0))
+		if r > best_rank:
+			best_rank = r
+			best = g
+	return best
+
+
+## 4슬롯 모두 착용했고 등급이 전부 같으면(동일 등급 세트) true.
+static func is_full_set_of(harness: Variant, grade: String) -> bool:
+	var target := _normalize_grade(grade)
+	if target == "":
+		return false
+	var hd: Dictionary = harness if typeof(harness) == TYPE_DICTIONARY else {}
+	for slot in SLOT_ORDER:
+		var raw: Variant = hd.get(slot, null)
+		if not (raw is Dictionary):
+			return false
+		var entry: Dictionary = raw
+		if entry.is_empty():
+			return false
+		if _normalize_grade(str(entry.get("grade", "C"))) != target:
+			return false
+	return true
+
+
+static func _normalize_grade(grade: String) -> String:
+	var g := grade.strip_edges().to_upper()
+	if not AURA_GRADE_RANK.has(g):
+		return "C"
+	return g
+
+
+func _ensure_aura_node() -> void:
+	if _aura_node != null and is_instance_valid(_aura_node):
+		return
+	var canvas := AuraCanvas.new()
+	canvas.name = "GradeAura"
+	canvas.host = self
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	canvas.material = mat
+	add_child(canvas)
+	_aura_node = canvas
+	_aura_node.visible = false
+
+
+func _reset_aura() -> void:
+	_top_grade = ""
+	_full_set = false
+	_aura_active = false
+	_aura_color = Color.WHITE
+	_sparkle_count = 0
+	if _aura_node != null and is_instance_valid(_aura_node):
+		_aura_node.visible = false
+		_aura_node.queue_redraw()
+	set_process(false)
+
+
+func _update_aura(harness: Dictionary) -> void:
+	_top_grade = top_grade_of(harness)
+	_full_set = _top_grade != "" and is_full_set_of(harness, _top_grade)
+	var style: Dictionary = AURA_STYLES.get(_top_grade, {})
+	_aura_active = show_grade_aura and not style.is_empty()
+	if _aura_active:
+		var fallback := Color.from_string(str(style.get("color", "#ffffff")), Color.WHITE)
+		_aura_color = _to_color(str(_palette_for(_top_grade).get("main", "")), fallback)
+		_sparkle_count = int(style.get("sparkles", 0)) + (1 if _full_set else 0)
+	else:
+		_aura_color = Color.WHITE
+		_sparkle_count = 0
+	if _aura_node == null or not is_instance_valid(_aura_node):
+		_ensure_aura_node()
+	if _aura_node != null and is_instance_valid(_aura_node):
+		_aura_node.visible = _aura_active
+		_aura_node.queue_redraw()
+	set_process(_aura_active)
+
+
+## 오라·반짝이 상태(테스트·디버그용 조회).
+func get_top_grade() -> String:
+	return _top_grade
+
+
+func is_full_set() -> bool:
+	return _full_set
+
+
+func is_aura_active() -> bool:
+	return _aura_active
+
+
+func get_aura_color() -> Color:
+	return _aura_color
+
+
+func get_sparkle_count() -> int:
+	return _sparkle_count
+
+
+func _process(delta: float) -> void:
+	if not _aura_active:
+		return
+	_aura_t += delta
+	if _aura_node != null and is_instance_valid(_aura_node):
+		_aura_node.queue_redraw()
+
+
+func _draw_aura(canvas: CanvasItem) -> void:
+	if not _aura_active or not AURA_STYLES.has(_top_grade):
+		return
+	var style: Dictionary = AURA_STYLES[_top_grade]
+	var col := _aura_color
+	var pulse := 0.5 + 0.5 * sin(_aura_t * 2.4)
+	var glow_a := float(style.get("glow_alpha", 0.02)) * (1.25 if _full_set else 1.0)
+	# 1) 몸통 주변의 아주 부드러운 글로우(동심 타원 누적, 외곽일수록 옅게). 링 테두리는 그리지 않는다.
+	var layers := 6
+	for i in range(layers):
+		var t := float(i) / float(layers - 1)  # 0=외곽 → 1=안쪽
+		var radius := lerpf(47.0, 22.0, t) * (1.0 + 0.02 * pulse)
+		var alpha := glow_a * (0.55 + 0.45 * t) * (0.85 + 0.15 * pulse)
+		canvas.draw_colored_polygon(_aura_ellipse_points(Vector2(radius * 1.04, radius), AURA_CENTER, 28), Color(col.r, col.g, col.b, alpha))
+	# 2) 작은 4각 별 반짝이(알파 낮게, 위아래/회전은 S만)
+	var count: int = clampi(_sparkle_count, 0, SPARKLE_OFFSETS.size())
+	var is_s: bool = _top_grade == "S"
+	var size_mul := 1.2 if _full_set else 1.0
+	for i in range(count):
+		var offset: Vector2 = SPARKLE_OFFSETS[i]
+		var phase := float(i) * 1.37
+		var tw := 0.5 + 0.5 * sin(_aura_t * 3.1 + phase)
+		var alpha := clampf(float(style.get("sparkle_alpha", 0.5)) * (0.35 + 0.65 * tw) * (1.2 if _full_set else 1.0), 0.0, 1.0)
+		var pos := AURA_CENTER + offset
+		var rot := 0.0
+		if is_s:
+			pos.y += sin(_aura_t * 2.8 + phase) * 1.6
+			rot = _aura_t * 0.9 + phase
+		var s := (3.4 if is_s else 2.9) * size_mul
+		_draw_sparkle(canvas, pos, s, rot, Color(col.r, col.g, col.b, alpha))
+
+
+func _draw_sparkle(canvas: CanvasItem, center: Vector2, s: float, rot: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in range(8):
+		var a := rot + TAU * float(k) / 8.0
+		var r := s if k % 2 == 0 else s * 0.34
+		pts.append(center + Vector2(cos(a), sin(a)) * r)
+	canvas.draw_colored_polygon(pts, col)
+	var cross_col := Color(col.r, col.g, col.b, col.a * 0.5)
+	var h := Vector2(cos(rot), sin(rot)) * s * 1.45
+	var v := Vector2(-sin(rot), cos(rot)) * s * 1.45
+	canvas.draw_line(center - h, center + h, cross_col, 0.8, true)
+	canvas.draw_line(center - v, center + v, cross_col, 0.8, true)
+
+
+func _aura_ellipse_points(radii: Vector2, center: Vector2, segments: int = 28) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(segments):
+		var a := TAU * float(i) / float(segments)
+		pts.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y))
+	return pts
 
 
 ## 레이어 스프라이트에 등급 팔레트를 적용한다.

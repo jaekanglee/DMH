@@ -104,10 +104,164 @@ func _main() -> void:
 	await _test_aoe_skill_immediate()
 	await _test_enemy_ai_targets_front_tank()
 	_test_formation_layout_bounds()
+	print("=== HarnessRig overlay/aura tests ===")
+	await _test_harness_rig_overlay_aura()
 
 	_restore_save()
 	print("=== RESULT: PASS=%d FAIL=%d ===" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
+
+
+# ---- HarnessRig: 파츠 오버레이 OFF + 등급 오라/반짝이 ----
+
+
+func _harness_layer_visible_count(rig: Node) -> int:
+	var count := 0
+	for path in ["HeadAnchor/HeadLayer", "BodyAnchor/BodyLayer",
+			"GlovesAnchor/GlovesLeft", "GlovesAnchor/GlovesRight",
+			"LegsAnchor/LegsLeft", "LegsAnchor/LegsRight"]:
+		var sprite := rig.get_node_or_null(path) as Sprite2D
+		if sprite != null and sprite.visible:
+			count += 1
+	return count
+
+
+func _harness_anchor_visible_count(rig: Node) -> int:
+	var count := 0
+	for path in ["HeadAnchor", "BodyAnchor", "GlovesAnchor", "LegsAnchor"]:
+		var anchor := rig.get_node_or_null(path) as Node2D
+		if anchor != null and anchor.visible:
+			count += 1
+	return count
+
+
+func _grade_slot(slot: String, grade: String) -> Dictionary:
+	return {"slot": slot, "grade": grade, "name": "테스트 %s" % grade, "hp": 1, "atk": 1, "def": 1}
+
+
+func _grade_set(grade: String) -> Dictionary:
+	var out := {}
+	for slot in ["head", "body", "gloves", "legs"]:
+		out[slot] = _grade_slot(slot, grade)
+	return out
+
+
+func _test_harness_rig_overlay_aura() -> void:
+	var rig_scene: PackedScene = load("res://scenes/gear/HarnessRig.tscn")
+	_check(rig_scene != null, "harness rig: scene loads")
+	if rig_scene == null:
+		return
+	var rig = rig_scene.instantiate()
+	_check(rig.show_part_overlays == false, "harness rig: show_part_overlays default false")
+	_check(rig.show_grade_aura == true, "harness rig: show_grade_aura default true")
+	add_child(rig)
+	await get_tree().process_frame
+
+	# 미장착: 레이어 전부 숨김, 오라 없음, 원본 도트만
+	rig.set_harness(1, {})
+	_check(_harness_layer_visible_count(rig) == 0, "harness rig empty: all 4 slots overlays hidden")
+	_check(_harness_anchor_visible_count(rig) == 0, "harness rig empty: all 4 anchors hidden")
+	_check(rig.get_top_grade() == "", "harness rig empty: no top grade")
+	_check(rig.is_aura_active() == false, "harness rig empty: aura inactive")
+	_check(rig.get_sparkle_count() == 0, "harness rig empty: 0 sparkles")
+	_check(rig.get_node("GradeAura").visible == false, "harness rig empty: aura node hidden")
+
+	# C 등급: 오라/반짝이 없음(원본 도트 100% 깨끗)
+	rig.set_harness(1, _grade_set("C"))
+	_check(rig.get_top_grade() == "C", "harness rig C: top grade C")
+	_check(rig.is_aura_active() == false, "harness rig C: aura inactive")
+	_check(rig.get_sparkle_count() == 0, "harness rig C: 0 sparkles")
+	_check(_harness_layer_visible_count(rig) == 0, "harness rig C: overlays hidden")
+
+	# B 최고 등급: 초록 오라 + 반짝이 2점
+	var harness_b := {"head": _grade_slot("head", "B"), "body": _grade_slot("body", "C")}
+	rig.set_harness(1, harness_b)
+	_check(rig.get_top_grade() == "B", "harness rig B/C: top grade B")
+	_check(rig.is_aura_active() == true, "harness rig B: aura active")
+	_check(rig.get_aura_color().is_equal_approx(Color("34d399")), "harness rig B: green #34d399")
+	_check(rig.get_sparkle_count() == 2, "harness rig B: 2 sparkles")
+	_check(rig.is_full_set() == false, "harness rig B/C: not full set")
+	_check(rig.get_node("GradeAura").visible == true, "harness rig B: aura node visible")
+	_check(_harness_layer_visible_count(rig) == 0, "harness rig B: overlays still hidden")
+
+	# A > B > C 혼합: 최고 A, 파랑, 반짝이 3점
+	var harness_mix := {"head": _grade_slot("head", "C"), "body": _grade_slot("body", "A"), "gloves": _grade_slot("gloves", "B")}
+	rig.set_harness(1, harness_mix)
+	_check(rig.get_top_grade() == "A", "harness rig C/A/B: top grade A")
+	_check(rig.is_aura_active() == true, "harness rig A: aura active")
+	_check(rig.get_aura_color().is_equal_approx(Color("38bdf8")), "harness rig A: blue #38bdf8")
+	_check(rig.get_sparkle_count() == 3, "harness rig A: 3 sparkles")
+	_check(rig.is_full_set() == false, "harness rig C/A/B: not full set")
+
+	# S 포함 혼합: 최고 S, 금빛, 반짝이 4점, NOT 풀세트
+	rig.set_harness(1, {"head": _grade_slot("head", "S"), "body": _grade_slot("body", "A")})
+	_check(rig.get_top_grade() == "S", "harness rig S/A: top grade S")
+	_check(rig.is_aura_active() == true, "harness rig S: aura active")
+	_check(rig.get_aura_color().is_equal_approx(Color("facc15")), "harness rig S: gold #facc15")
+	_check(rig.get_sparkle_count() == 4, "harness rig S: 4 sparkles")
+	_check(rig.is_full_set() == false, "harness rig S/A: not full set")
+
+	# 4슬롯 동일 등급 세트: 반짝이 강조(+1), 입력 딕셔너리는 변형되지 않음
+	var s_set := _grade_set("S")
+	var s_set_before := str(s_set)
+	rig.set_harness(1, s_set)
+	_check(rig.get_top_grade() == "S", "harness rig S set: top grade S")
+	_check(rig.is_full_set() == true, "harness rig S set: full set detected")
+	_check(rig.get_sparkle_count() == 5, "harness rig S set: sparkles emphasized (5 = 4 + 1)")
+	_check(rig.is_aura_active() == true, "harness rig S set: aura active")
+	_check(str(s_set) == s_set_before, "harness rig S set: harness dict untouched (stats/set logic unaffected)")
+	_check(_harness_layer_visible_count(rig) == 0, "harness rig S set: all part sprites hidden by default")
+
+	# C 풀세트: top grade C, 오라 없음 유지
+	rig.set_harness(1, _grade_set("C"))
+	_check(rig.get_top_grade() == "C" and rig.is_full_set() == true, "harness rig C set: full set detected")
+	_check(rig.is_aura_active() == false and rig.get_sparkle_count() == 0, "harness rig C set: no aura, no sparkles")
+
+	# show_part_overlays=true로 켜면 기존 파츠 레이어 복구(오라는 유지)
+	rig.show_part_overlays = true
+	await get_tree().process_frame
+	_check(_harness_layer_visible_count(rig) == 6, "harness rig overlay flag on: 4 slots (6 sprites) visible again")
+	rig.set_harness(1, _grade_set("S"))
+	_check(_harness_layer_visible_count(rig) == 6 and rig.is_aura_active() == true, "harness rig overlay flag on: parts visible and aura active")
+	rig.show_part_overlays = false
+	await get_tree().process_frame
+	_check(_harness_layer_visible_count(rig) == 0, "harness rig overlay flag off again: parts hidden")
+	_check(rig.is_aura_active() == true, "harness rig overlay flag off again: aura still active")
+
+	# clear_harness: 레이어·오라 모두 숨김
+	rig.clear_harness()
+	_check(_harness_layer_visible_count(rig) == 0, "harness rig clear: overlays hidden")
+	_check(rig.get_top_grade() == "" and rig.is_aura_active() == false, "harness rig clear: aura cleared")
+	rig.queue_free()
+
+	# 순수 함수: top_grade_of / is_full_set_of
+	_check(HarnessRig.top_grade_of({}) == "", "top_grade_of({}) = empty")
+	_check(HarnessRig.top_grade_of(_grade_set("C")) == "C", "top_grade_of(C set) = C")
+	_check(HarnessRig.top_grade_of({"head": _grade_slot("head", "b"), "legs": _grade_slot("legs", "a")}) == "A", "top_grade_of(b+a lowercase) = A")
+	_check(HarnessRig.is_full_set_of(_grade_set("A"), "A") == true, "is_full_set_of(A set, A) = true")
+	_check(HarnessRig.is_full_set_of({"head": _grade_slot("head", "S")}, "S") == false, "is_full_set_of(1 slot) = false")
+	_check(HarnessRig.is_full_set_of({"head": _grade_slot("head", "A"), "body": _grade_slot("body", "S")}, "S") == false, "is_full_set_of(mixed) = false")
+
+	# UnitView 연결: 파츠는 HarnessRig를 통해서만 그려지고 기본 설정에서 전부 숨김 + 오라 활성
+	var view = UnitViewScript.new()
+	add_child(view)
+	view.setup({"speciesId": 1, "hp": 10, "maxHp": 10, "harness": s_set}, 0.625, 1, true)
+	await get_tree().process_frame
+	var uv_rig = view.get_node_or_null("Visual/HarnessRig")
+	_check(uv_rig != null, "unit view: HarnessRig child exists")
+	if uv_rig != null:
+		_check(uv_rig.show_part_overlays == false, "unit view: rig show_part_overlays false")
+		_check(_harness_layer_visible_count(uv_rig) == 0, "unit view: part overlays hidden")
+		_check(uv_rig.is_aura_active() == true and uv_rig.get_top_grade() == "S", "unit view: S aura active")
+	var visual_sprites := 0
+	var visual := view.get_node_or_null("Visual")
+	if visual != null:
+		for child in visual.get_children():
+			if child is Sprite2D:
+				visual_sprites += 1
+	_check(visual_sprites == 1, "unit view: only body sprite drawn directly under Visual (no separate part sprites)")
+	view.queue_free()
+	await get_tree().process_frame
 
 
 # ---- BattleRules 순수 함수 ----
