@@ -20,6 +20,8 @@ const STEPS := [
 		"reward_text": "별빛볼 3개", "bag": {"ball": 3}},
 	{"id": "defend", "title": "금빛마을 습격 막기", "hint": "거점 코어에서 습격 방어 시작을 눌러요.",
 		"reward_text": "300G · 황금열매 1개", "gold": 300, "bag": {"berry": 1}},
+	{"id": "boss", "title": "첫 보스 이기기", "hint": "물결항구 남쪽 바닷가에 파도 대왕이 있어요. Lv.10쯤에 장비를 갖추고 도전해요.",
+		"reward_text": "500G · 황금열매 2개", "gold": 500, "bag": {"berry": 2}},
 ]
 
 
@@ -44,6 +46,8 @@ static func is_done(id: String, state: Node) -> bool:
 			return state.party.filter(BattleRules.can_fight).size() >= SQUAD_SIZE
 		"defend":
 			return bool(state.guide["defended"])
+		"boss":
+			return not state.bosses.is_empty()
 	return false
 
 

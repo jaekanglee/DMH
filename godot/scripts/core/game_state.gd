@@ -37,6 +37,8 @@ var dex: Dictionary = {"seen": {}, "caught": {}}
 var bases: Dictionary = {}
 var discovered: Dictionary = {"gold": true}
 var harness_bag: Array[Dictionary] = []
+## 보스 id → 마지막으로 이긴 유닉스 초
+var bosses: Dictionary = {}
 var garden: Dictionary = {}
 ## 첫 할 일 안내 진행: {"step": 단계 번호, "crafted"·"defended": 해낸 일}
 var guide: Dictionary = GuideRules.new_guide()
@@ -54,6 +56,7 @@ func new_game() -> void:
 	bag = START_BAG.duplicate(true)
 	dex = {"seen": {}, "caught": {}}
 	bases = {}
+	bosses = {}
 	discovered = {"gold": true}
 	harness_bag.clear()
 	garden = GardenRules.new_garden()
@@ -130,6 +133,14 @@ func add_harness(harness: Dictionary) -> void:
 	while harness_bag.size() > MAX_HARNESS_BAG:
 		harness_bag.pop_back()
 	harness_bag_changed.emit()
+
+
+func boss_rest_left(boss_id: String, now: int = -1) -> int:
+	## 이긴 보스가 다시 나타날 때까지 남은 초. 0이면 도전할 수 있다.
+	if not bosses.has(boss_id):
+		return 0
+	var elapsed := _now(now) - int(bosses[boss_id])
+	return clampi(GameData.boss_rest_seconds - elapsed, 0, GameData.boss_rest_seconds)
 
 
 func use_bag_item(item_id: String, count: int = 1) -> bool:
@@ -413,6 +424,7 @@ func to_dict() -> Dictionary:
 		"bases": bases,
 		"discovered": discovered,
 		"harness_bag": harness_bag,
+		"bosses": bosses,
 		"garden": garden,
 		"guide": guide,
 	}
@@ -485,6 +497,9 @@ func from_dict(raw: Dictionary) -> void:
 	for entry in data.get("harness_bag", []):
 		if typeof(entry) == TYPE_DICTIONARY:
 			harness_bag.append(entry)
+
+	var loaded_bosses: Variant = data.get("bosses", {})
+	bosses = loaded_bosses if typeof(loaded_bosses) == TYPE_DICTIONARY else {}
 
 	GuideRules.sanitize(data.get("guide"), self)
 

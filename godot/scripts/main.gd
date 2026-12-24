@@ -84,6 +84,7 @@ func _enter_world() -> Node:
 	_clear_starter()
 	var w = WorldPacked.instantiate()
 	w.battle_requested.connect(_on_world_battle_requested)
+	w.boss_requested.connect(_on_world_boss_requested)
 	w.defense_requested.connect(_on_world_defense_requested)
 	w.garden_requested.connect(_on_world_garden_requested)
 	_swap_scene(w)
@@ -97,6 +98,15 @@ func _on_world_battle_requested(zone: String) -> void:
 	battle.battle_finished.connect(_on_battle_finished)
 	_swap_scene(battle)
 	Sound.play("encounter")
+	Sound.play_music("battle")
+
+
+func _on_world_boss_requested(boss_id: String) -> void:
+	var battle = BattlePacked.instantiate()
+	battle.boss_id = boss_id
+	battle.battle_finished.connect(_on_battle_finished)
+	_swap_scene(battle)
+	Sound.play("alarm")
 	Sound.play_music("battle")
 
 

@@ -37,6 +37,7 @@ const STAGE_Y_SCALE := 1.32
 const STAGE_Y_OFFSET := 0.0
 ## 유닛 발밑/머리 위 마커 여백(로컬 px) — 5v5 전체가 들어오도록 UNIT_SCALE과 함께 축소.
 const UNIT_SCALE := 0.55
+const BOSS_SCALE := 0.95
 const UNIT_HP_OFFSET_Y := -34.0
 const UNIT_SHADOW_Y := 20.0
 const UNIT_RING_RADIUS := Vector2(15.0, 5.0)
@@ -61,6 +62,8 @@ const ROLE_COLORS := {
 
 ## 야생 조우가 일어난 구역(WorldMap.zone_info() 이름) — Main이 add_child 하기 전에 지정한다. 출현 종·레벨은 data/spawns.json.
 var zone: String = "금빛마을"
+## 비어 있지 않으면 야생 무리 대신 이 구역 보스(data/bosses.json)와 싸운다.
+var boss_id: String = ""
 
 var phase: String = "deploy"  # deploy | combat | ult_select | ball_select | skill_target | msg
 var ball_target_idx: int = -1  # ball_select 모드에서 마지막으로 탭한 적 인덱스(연출·테스트 참고용)
@@ -231,6 +234,41 @@ static func stage_slot_position(side: String, idx: int, count: int, viewport_siz
 
 func _start_wild_battle() -> void:
 	## index.html startWildBattle(): 1~5마리 무리(초반엔 출전 가능한 파티 + 1 이하), 구역별 출현 풀·레벨, dex.seen 기록.
+	if boss_id != "":
+		_add_boss_enemies()
+	else:
+		_add_wild_enemies()
+
+	# 자동 기본 배치: 탱커 → 앞열, 원딜·서포터 → 후열 우선(남는 자리는 반대 진형에라도 채워 막히지 않게)
+	_auto_fill_formation()
+
+	phase = "deploy"
+	_spawn_enemy_views(enemies.size())
+	_refresh_ui()
+
+
+func _add_boss_enemies() -> void:
+	## 보스는 앞열 첫 자리에 서고 능력치에 배율이 붙는다.
+	var boss: Dictionary = GameData.bosses[boss_id]
+	var mon := BattleRules.make_mon(int(boss["species"]), int(boss["level"]))
+	mon["name"] = str(boss["name"])
+	mon["maxHp"] = int(round(float(mon["maxHp"]) * float(boss["hp"])))
+	mon["hp"] = mon["maxHp"]
+	mon["atk"] = int(round(float(mon["atk"]) * float(boss["atk"])))
+	mon["spd"] = int(round(float(mon["spd"]) * float(boss["spd"])))
+	_add_enemy(mon)
+	for id in boss["minions"]:
+		_add_enemy(BattleRules.make_mon(int(id), int(boss["minionLevel"])))
+
+
+func _add_enemy(mon: Dictionary) -> void:
+	if typeof(GameState.dex.get("seen")) != TYPE_DICTIONARY:
+		GameState.dex["seen"] = {}
+	GameState.dex["seen"][str(mon["speciesId"])] = true
+	enemies.append({"mon": mon, "x": 0.0, "y": 0.0, "view": null, "side": "enemy", "idx": enemies.size(), "av": 0.0, "tie_roll": 0.0})
+
+
+func _add_wild_enemies() -> void:
 	var table: Dictionary = GameData.spawns[zone]
 	var pool: Array = table["pool"]
 	var min_lv := int(table["min"])
@@ -241,19 +279,7 @@ func _start_wild_battle() -> void:
 	for i in range(count):
 		var sp_id := int(pool[randi() % pool.size()])
 		var lv := BattleRules.rand_int(min_lv, max_lv)
-		var em := BattleRules.make_mon(sp_id, lv)
-		if typeof(GameState.dex.get("seen")) != TYPE_DICTIONARY:
-			GameState.dex["seen"] = {}
-		GameState.dex["seen"][str(sp_id)] = true
-		var pos := _stage_pos("enemy", i, count, i)
-		enemies.append({"mon": em, "x": pos.x, "y": pos.y, "view": null, "side": "enemy", "idx": i, "av": 0.0, "tie_roll": 0.0})
-
-	# 자동 기본 배치: 탱커 → 앞열, 원딜·서포터 → 후열 우선(남는 자리는 반대 진형에라도 채워 막히지 않게)
-	_auto_fill_formation()
-
-	phase = "deploy"
-	_spawn_enemy_views(enemies.size())
-	_refresh_ui()
+		_add_enemy(BattleRules.make_mon(sp_id, lv))
 
 
 func _filled_slot_count() -> int:
@@ -343,7 +369,16 @@ func _spawn_enemy_views(count: int) -> void:
 		v.z_as_relative = true
 		v.z_index = int(round(pos.y))
 		_configure_view_footprint(v)
-		v.setup(e["mon"], UNIT_SCALE, 1, true)
+		var is_boss := boss_id != "" and i == 0
+		if is_boss:
+			## 몸집이 커진 만큼 발밑·HP바 위치를 늘린다.
+			var grow := BOSS_SCALE / UNIT_SCALE
+			v.hp_offset_y *= grow
+			v.shadow_y *= grow
+			v.ring_size *= grow
+			v.shadow_size *= grow
+			v.hp_width *= 2.0
+		v.setup(e["mon"], BOSS_SCALE if is_boss else UNIT_SCALE, 1, true)
 		e["view"] = v
 
 
@@ -1015,6 +1050,8 @@ func _win_wild_battle() -> void:
 		var lv := int(e["mon"].get("level", 1))
 		full_exp += float(lv) * BattleRules.EXP_PER_ENEMY_LEVEL
 		gold += lv * BattleRules.GOLD_PER_ENEMY_LEVEL
+	if boss_id != "":
+		gold += int(GameData.bosses[boss_id]["gold"])
 	GameState.add_gold(gold)
 	var learned_notes: Array[String] = []
 	var evolvable: Array[String] = []
@@ -1041,18 +1078,31 @@ func _win_wild_battle() -> void:
 				var sk: Dictionary = GameData.get_skill(str(raw_id))
 				learned_notes.append("%s [%s] 습득!" % [mon_name, str(sk.get("name", str(raw_id)))])
 	Sound.play("levelup" if leveled else "win")
+	var boss_line := _give_boss_reward() if boss_id != "" else ""
 	GameState.party_changed.emit()
 	GameState.save_game()
 	var text := "전투 승리! (%d마리 처치) · EXP 최대 +%d · +%dG · 신뢰도 UP!" % [enemies.size(), best_exp, gold]
 	if not evolvable.is_empty():
 		text += " · %s 진화 가능!" % ", ".join(evolvable)
 	var lines: Array[String] = [text]
+	if boss_line != "":
+		lines.append(boss_line)
 	if growing and float(best_exp) < full_exp * 0.5:
 		lines.append("상대가 약해 경험치가 적어요.")
 	var learned_summary := BattleRules.summarize_learned_notes(learned_notes)
 	if learned_summary != "":
 		lines.append(learned_summary)
 	_show_msg("\n".join(lines), _on_win_confirm)
+
+
+func _give_boss_reward() -> String:
+	## 보스 처치 보상: 정해진 등급의 장비 1개. 보스는 잠시 쉬러 간다.
+	var boss: Dictionary = GameData.bosses[boss_id]
+	GameState.bosses[boss_id] = int(Time.get_unix_time_from_system())
+	var slot := str(BattleRules.SLOT_ORDER.pick_random())
+	var item := BattleRules.roll_harness(slot, str(boss["grade"]), str(boss["zone"]))
+	GameState.add_harness(item)
+	return "%s을(를) 이겼다! [%s] %s 하네스 획득 (%s)" % [boss["name"], boss["grade"], UiKit.slot_label(slot), UiKit.harness_stats_text(item)]
 
 
 func _on_win_confirm() -> void:
@@ -1134,6 +1184,9 @@ func _on_ball_button_pressed() -> void:
 func _enter_ball_select() -> void:
 	## 별빛볼 대상 지정 모드 — 아군 턴 · 볼 1개 이상 · 생존 적 있을 때만 진입. 턴·볼은 소모하지 않는다.
 	if _skill_busy or _hitstop_t > 0.0:
+		return
+	if boss_id != "":
+		_toast("보스는 별빛볼로 잡을 수 없어요!")
 		return
 	if not _can_enter_ball_select():
 		if phase == "combat" and not finished and turn_side == "player" and current_side == "ally" and int(GameState.bag.get("ball", 0)) <= 0:
@@ -1438,7 +1491,7 @@ func _build_deploy_ui() -> void:
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 8)
 	column.add_child(title_row)
-	var title := UiKit.make_label("야생 조우! 전황 확인 & 파티 편성", 14, UiKit.COLOR_GOLD)
+	var title := UiKit.make_label("%s 전황 확인 & 파티 편성" % ("야생 조우!" if boss_id == "" else "보스전!"), 14, UiKit.COLOR_GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(title)
@@ -1786,7 +1839,7 @@ func _build_combat_ui() -> void:
 	var chip := _make_skin_panel(UiKit.COLOR_BORDER_FAINT, Color(0.063, 0.086, 0.11, 0.72))
 	chip.position = Vector2(8.0, 6.0)
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var chip_label := UiKit.make_label("야생 전투 · 적 %d마리 생존" % living_e, 10, UiKit.COLOR_TEXT)
+	var chip_label := UiKit.make_label("%s · 적 %d마리 생존" % ["야생 전투" if boss_id == "" else "보스전", living_e], 10, UiKit.COLOR_TEXT)
 	chip.add_child(chip_label)
 	_ui_root.add_child(chip)
 

@@ -15,7 +15,7 @@ const MAP_W := 144
 const MAP_H := 96
 const TILE := 16
 
-const SOLID_TILES: Array[String] = ["T", "w", "H", "#", "!", "B", "A", "+", "$"]
+const SOLID_TILES: Array[String] = ["T", "w", "H", "#", "!", "B", "A", "+", "$", "X"]
 const ENCOUNTER_TILES: Array[String] = ["g", "f", "s"]
 
 ## GameData가 없는 테스트/부트 초기 환경을 위한 기본 좌표 (towns.json과 동일).
@@ -221,6 +221,14 @@ static func build_rows() -> Array[String]:
 		var row_s: PackedStringArray = g[sy]
 		row_s[sx] = "!"
 		g[sy] = row_s
+
+	# ---- 구역 보스(X) 자리 ----
+	if data != null:
+		for boss_id in data.bosses:
+			var spot: Array = data.bosses[boss_id]["tile"]
+			var row_x: PackedStringArray = g[int(spot[1])]
+			row_x[int(spot[0])] = "X"
+			g[int(spot[1])] = row_x
 
 	# ---- 스폰 지점은 항상 이동 가능한 길 ----
 	for tw in [gold_tw, harbor_tw, highland_tw]:
@@ -441,6 +449,14 @@ static func town_at_core(tx: int, ty: int) -> String:
 		var core: Array = tw.get("core", [])
 		if core.size() >= 2 and int(core[0]) == tx and int(core[1]) == ty:
 			return str(town_id)
+	return ""
+
+
+static func boss_at(tx: int, ty: int) -> String:
+	for boss_id in _get_data().bosses:
+		var spot: Array = _get_data().bosses[boss_id]["tile"]
+		if int(spot[0]) == tx and int(spot[1]) == ty:
+			return boss_id
 	return ""
 
 

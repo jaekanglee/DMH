@@ -15,6 +15,7 @@ extends Node2D
 signal battle_requested(zone: String)
 signal defense_requested(town_id: String)
 signal garden_requested()
+signal boss_requested(boss_id: String)
 
 const WorldMap := preload("res://scripts/world/world_map.gd")
 const WorldCanvasScript := preload("res://scripts/world/world_canvas.gd")
@@ -38,6 +39,7 @@ const PLAYER_HALF := 0.28         # 충돌 4점 반경 (tiles)
 const ENCOUNTER_CHANCE := 0.19
 const WALK_TRUST_INTERVAL := 18
 const CAMERA_ZOOM := 2.0
+const BOSS_SPRITE_PX := 44.0
 const DEFAULT_RAID_COUNTDOWN := 32.0
 ## 자동 습격 진입 스위치 — false면 raid_countdown이 0이 되어도 defense_requested를 자동 발동하지 않는다.
 const AUTO_RAID_ENABLED := false
@@ -108,6 +110,10 @@ func _ready() -> void:
 	_canvas = WorldCanvasScript.new()
 	_canvas.map_rows = _rows
 	add_child(_canvas)
+
+	# ---- 구역 보스 ----
+	for boss_id in GameData.bosses:
+		add_child(_make_boss_sprite(boss_id))
 
 	# ---- 카메라 (index camX/camY: 플레이어 중심 + 맵 경계 클램프) ----
 	_camera = Camera2D.new()
@@ -394,8 +400,70 @@ func interact_at(fx: int, fy: int) -> void:
 			var town_id := WorldMap.town_at_core(fx, fy)
 			if town_id != "":
 				_open_base_dialog(town_id)
+		"X":
+			_open_boss_dialog(WorldMap.boss_at(fx, fy))
 		"!":
 			_show_dialog(["안내: 3개 마을(금빛마을·물결항구·별빛고원)을 거점으로 삼아 타운 디펜스를 지켜내세요!"])
+
+
+# ---- 구역 보스 ----
+
+func _make_boss_sprite(boss_id: String) -> Sprite2D:
+	## 타일 한 칸에 발을 딛고 선 큰 몬스터. 쉬는 동안에는 흐리게 보인다.
+	var boss: Dictionary = GameData.bosses[boss_id]
+	var sprite := Sprite2D.new()
+	sprite.name = "Boss_%s" % boss_id
+	sprite.texture = UiKit.load_species_texture(int(boss["species"]))
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.scale = Vector2.ONE * BOSS_SPRITE_PX / sprite.texture.get_width()
+	sprite.position = Vector2(float(boss["tile"][0]) + 0.5, float(boss["tile"][1]) + 1.0) * TILE_SIZE - Vector2(0.0, BOSS_SPRITE_PX * 0.5)
+	if GameState.boss_rest_left(boss_id) > 0:
+		sprite.modulate = Color(0.5, 0.55, 0.65, 0.45)
+	return sprite
+
+
+func _open_boss_dialog(boss_id: String) -> void:
+	var boss: Dictionary = GameData.bosses[boss_id]
+	var rest := GameState.boss_rest_left(boss_id)
+	if rest > 0:
+		_show_dialog(["%s은(는) 지쳐서 쉬고 있어요. %d분 뒤에 다시 도전할 수 있어요." % [boss["name"], ceili(rest / 60.0)]])
+		return
+	var shell := _make_overlay_shell()
+	var column: VBoxContainer = shell["column"]
+	_make_title_row(column, "[보스] %s Lv.%d" % [boss["name"], int(boss["level"])], "돌아가기")
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_theme_constant_override("separation", 24)
+	column.add_child(body)
+	body.add_child(_make_mon_sprite_rect(int(boss["species"]), 150.0))
+	var info := VBoxContainer.new()
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	info.add_theme_constant_override("separation", 8)
+	body.add_child(info)
+	var pill_row := HBoxContainer.new()
+	pill_row.add_child(_make_el_pill(str(GameData.get_species(int(boss["species"]))["el"]), 10))
+	info.add_child(pill_row)
+	info.add_child(UiKit.make_label("부하 %d마리(Lv.%d)와 함께 싸워요." % [boss["minions"].size(), int(boss["minionLevel"])], 11, UiKit.COLOR_TEXT))
+	info.add_child(UiKit.make_label("보상: %s등급 장비 1개 확정 · %dG" % [boss["grade"], int(boss["gold"])], 11, UiKit.COLOR_GOLD))
+	info.add_child(UiKit.make_label("별빛볼로 잡을 수 없고, 이기면 %d분 동안 쉬어요." % int(GameData.boss_rest_seconds / 60.0), 9, UiKit.COLOR_TEXT_MUTED))
+	var go_btn := UiKit.make_button("도전하기", false, true)
+	go_btn.add_theme_font_size_override("font_size", 13)
+	go_btn.custom_minimum_size = Vector2(160.0, 34.0)
+	go_btn.pressed.connect(_challenge_boss.bind(boss_id))
+	info.add_child(go_btn)
+	_open_overlay(shell["root"])
+
+
+func _challenge_boss(boss_id: String) -> void:
+	if _leaving:
+		return
+	_close_overlay()
+	if not GameState.party.any(BattleRules.can_fight):
+		_show_dialog(["싸울 수 있는 도트몬이 없어요! 치유의 샘에서 회복한 뒤 다시 도전하세요."])
+		return
+	_leaving = true
+	boss_requested.emit(boss_id)
 
 
 func _open_base_dialog(town_id: String) -> void:

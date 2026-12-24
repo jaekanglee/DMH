@@ -4,7 +4,7 @@ extends Control
 ## GameData.towns만 구독하며 월드 씬 내부 노드를 직접 참조하지 않는다.
 ## 구성:
 ##   좌상단: 골드 배지(400G) · 거점 수 배지(claimed_base_count() / town_count()) · 선택 구역명 pill
-##   우상단: 42×28 논리 미니맵(발견 마을 파랑 · 거점 노랑 · 미발견 회색 · 플레이어 점) + "메뉴" 버튼
+##   우상단: 42×28 논리 미니맵(발견 마을 파랑 · 거점 노랑 · 미발견 회색 · 보스 빨강 · 플레이어 점) + "메뉴" 버튼
 ##   상단 중앙: show_zone_toast(title, subtitle) — 약 2초 뒤 자동으로 사라지는 토스트
 ## 공개 API:
 ##   refresh()                                     — 상태 배지·미니맵 수동 새로고침 (안전)
@@ -59,6 +59,7 @@ class MinimapCanvas extends Control:
 	const COL_TOWN_CLAIMED := Color(0.980392, 0.8, 0.082353)          # #facc15
 	const COL_TOWN_DISCOVERED := Color(0.376471, 0.647059, 0.980392)  # #60a5fa
 	const COL_TOWN_HIDDEN := Color(0.580392, 0.639216, 0.721569)      # #94a3b8
+	const COL_BOSS := Color(0.972549, 0.443137, 0.443137)             # #f87171
 	const COL_TOWN_RING := Color(0.0, 0.0, 0.0, 0.55)
 	const COL_PLAYER_FILL := Color(0.98, 0.98, 0.99)
 	const COL_PLAYER_EDGE := Color(0.07, 0.07, 0.07, 0.9)
@@ -149,6 +150,12 @@ class MinimapCanvas extends Control:
 						col = COL_TOWN_DISCOVERED
 					draw_circle(pos, 2.8, COL_TOWN_RING)
 					draw_circle(pos, 2.0, col)
+
+		# 구역 보스 점 (쉬는 중이면 회색)
+		for boss_id in GameData.bosses:
+			var spot: Array = GameData.bosses[boss_id]["tile"]
+			var col := COL_BOSS if GameState.boss_rest_left(boss_id) == 0 else COL_TOWN_HIDDEN
+			draw_rect(Rect2(_tile_to_local(float(spot[0]) + 0.5, float(spot[1]) + 0.5) - Vector2.ONE, Vector2(2.0, 2.0)), col)
 
 		# 깜빡이는 플레이어 점 (원본 renderMinimap과 동일하게 주기적으로 깜빡임)
 		if player_tx >= 0 and player_ty >= 0:
