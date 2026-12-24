@@ -371,6 +371,7 @@ func _craft(slot: String, grade: String) -> void:
 	var error := GameState.craft_harness(slot, grade)
 	if error == "":
 		GameState.save_game()
+		Sound.play("craft")
 		_show_notice("%s 하네스 [%s] 완성! %s" % [UiKit.slot_label(slot), grade, UiKit.harness_stats_text(GameState.harness_bag[0])], true)
 	else:
 		_show_notice(error, false)

@@ -346,6 +346,7 @@ func _process(delta: float) -> void:
 		if dist < min_dist:
 			min_dist = dist
 		if dist < CORE_HIT_RADIUS:
+			Sound.play("hurt")
 			core_hp -= 8.0 + float(e["level"]) * 2.0
 			_remove_enemy_at(i, false)
 		else:
@@ -394,6 +395,7 @@ func _remove_enemy_at(i: int, was_killed: bool) -> void:
 	enemies.remove_at(i)
 	if was_killed:
 		killed += 1
+		Sound.play("hit")
 
 
 func _defender_cast(d: Dictionary) -> void:
@@ -498,6 +500,7 @@ func _use_command_skill() -> void:
 		return
 	skill_uses += 1
 	command_cd = COMMAND_COOLDOWN
+	Sound.play("ult")
 	_show_notice("")
 	effects.append({"type": "aoe", "x": CORE_X, "y": CORE_Y, "r": COMMAND_RADIUS, "col": Color("#ffd447"), "t": 0.35})
 	for e in in_range:
@@ -536,6 +539,7 @@ func _finish_win() -> void:
 	if finished:
 		return
 	finished = true
+	Sound.play("win")
 	var tname := str(town.get("name", town_id))
 
 	# Quality Score (0~100): HP 35 + 최소 침범 거리 25 + 시간 20 + 스킬 절제 20
@@ -636,6 +640,7 @@ func _finish_lose() -> void:
 	if finished:
 		return
 	finished = true
+	Sound.play("lose")
 	var lines := ["거점이 뚫렸지만 마을 사람들이 도와줬어요! 파트너를 키워 다시 막아 봅시다."]
 	GameState.tick_garden()
 	var lost := GardenRules.apply_raid_loss(GameState.garden)

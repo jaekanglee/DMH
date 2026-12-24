@@ -18,6 +18,7 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 
 GameData="*res://scripts/core/game_data.gd"
 GameState="*res://scripts/core/game_state.gd"
+Sound="*res://scripts/core/sound.gd"
 
 [display]
 

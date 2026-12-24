@@ -250,6 +250,7 @@ static func attach_click(control: Control, callback: Callable) -> void:
 			if mb.pressed:
 				press["pos"] = mb.global_position
 			elif mb.global_position.distance_to(press["pos"]) < TAP_SLOP:
+				Sound.play("select")
 				callback.call()
 	)
 

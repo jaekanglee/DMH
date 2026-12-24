@@ -572,6 +572,7 @@ func _cast_support(u: Dictionary, team: Array, sk_id: String, sk: Dictionary) ->
 			gains.append([t, gain])
 	if gains.is_empty():
 		return false
+	Sound.play("heal")
 	u["cds"][sk_id] = BattleRules.skill_cooldown_for(sk)
 	var from := Vector2(u["x"], u["y"])
 	var view = u.get("view")
@@ -728,6 +729,7 @@ func _play_hit_feedback(infos: Array, shape: String, any_super: bool) -> void:
 	## 타격 순간: 화면 흔들림 · 피격 플래시(속성 light 틴트) · 피해 팝업 · 넉백.
 	var feel: Dictionary = GameData.get_hit_feel(shape)
 	var mods: Dictionary = GameData.motion_presets.get("modifiers", {})
+	Sound.play("super" if any_super else "hit")
 	var super_mult := float(mods.get("super_effective_shake", 1.4)) if any_super else 1.0
 	_shake = maxf(_shake, float(feel.get("shake", 1.5)) * super_mult)
 	var base_flash := float(feel.get("flash", 0.18))
@@ -960,6 +962,7 @@ func _enemy_support_needed(sk: Dictionary) -> bool:
 func _apply_enemy_hit(actor: Dictionary, target: Dictionary, power: float, el: String) -> void:
 	var res := BattleRules.do_side_dmg(actor["mon"], target["mon"], power, el)
 	var dmg: int = BattleRules.take_damage(target, BattleRules.enemy_hit_damage(int(res["dmg"]), target))
+	Sound.play("hurt")
 	var tv = target.get("view")
 	if tv != null and is_instance_valid(tv):
 		tv.flash(0.18 / _pace())
@@ -997,6 +1000,7 @@ func _check_battle_outcome() -> void:
 		_win_wild_battle()
 	elif living_a == 0:
 		finished = true
+		Sound.play("lose")
 		_show_msg("출전 파티가 모두 쓰러졌어요... 치유의 샘으로 복귀합니다.", _on_defeat_confirm)
 
 
@@ -1005,6 +1009,7 @@ func _win_wild_battle() -> void:
 	var best_exp := 0
 	var full_exp := 0.0
 	var growing := false
+	var leveled := false
 	var gold := 0
 	for e in enemies:
 		var lv := int(e["mon"].get("level", 1))
@@ -1026,6 +1031,7 @@ func _win_wild_battle() -> void:
 		BattleRules.add_exp(a["mon"], gained)
 		BattleRules.gain_trust(a["mon"], 1)
 		var lvl_res: Dictionary = BattleRules.process_level_ups_with_unlocks(a["mon"])
+		leveled = leveled or int(lvl_res["levels_gained"]) > 0
 		if not could_evolve and BattleRules.can_evolve(a["mon"]):
 			evolvable.append(str(a["mon"].get("name", "몬스터")))
 		var learned: Array = lvl_res.get("learned_skills", [])
@@ -1034,6 +1040,7 @@ func _win_wild_battle() -> void:
 			for raw_id in learned:
 				var sk: Dictionary = GameData.get_skill(str(raw_id))
 				learned_notes.append("%s [%s] 습득!" % [mon_name, str(sk.get("name", str(raw_id)))])
+	Sound.play("levelup" if leveled else "win")
 	GameState.party_changed.emit()
 	GameState.save_game()
 	var text := "전투 승리! (%d마리 처치) · EXP 최대 +%d · +%dG · 신뢰도 UP!" % [enemies.size(), best_exp, gold]
@@ -1225,6 +1232,7 @@ func _throw_ball_at(enemy_idx: int) -> void:
 		caught["hp"] = maxi(1, int(caught.get("hp", 1)))
 		BattleRules.normalize_mon(caught)
 		GameState.add_mon(caught)
+		Sound.play("catch")
 		tmon["hp"] = 0
 		var tv = target.get("view")
 		if tv != null and is_instance_valid(tv):
@@ -1235,6 +1243,7 @@ func _throw_ball_at(enemy_idx: int) -> void:
 		GameState.save_game()
 		_toast("%s 테이밍 성공! (덱 %d마리)" % [str(tmon.get("name", "몬스터")), GameState.party.size()])
 	else:
+		Sound.play("resist")
 		_toast("잇! %s 저항!" % str(tmon.get("name", "몬스터")))
 	_check_battle_outcome()
 	if finished:
@@ -1309,6 +1318,7 @@ func _fire_ult(indices: Array) -> void:
 	party_gauge = 0.0
 	phase = "combat"
 	_show_ult_banner(ult)
+	Sound.play("ult")
 	var um: Dictionary = GameData.motion_presets.get("action_motion", {}).get("ult_participant", {})
 	var u_pat := str(um.get("pattern", "lunge"))
 	var u_dist := float(um.get("distance", 28.0))
