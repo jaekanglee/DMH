@@ -115,7 +115,7 @@ func _ready() -> void:
 	# 필드(논리 좌표계: 코어 80,68 → 화면 중앙 (뷰포트 폭/2, 160))
 	_field = DefenseFieldScript.new()
 	var vp := get_viewport_rect().size
-	var core_screen := Vector2(vp.x * 0.5, 160.0)
+	var core_screen := Vector2(vp.x * 0.5, vp.y * 0.5 - 20.0)
 	_field.position = core_screen - Vector2(CORE_X, CORE_Y) * FIELD_SCALE
 	_field.scale = Vector2(FIELD_SCALE, FIELD_SCALE)
 	add_child(_field)

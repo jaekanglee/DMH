@@ -426,7 +426,7 @@ func _open_boss_dialog(boss_id: String) -> void:
 	var boss: Dictionary = GameData.bosses[boss_id]
 	var rest := GameState.boss_rest_left(boss_id)
 	if rest > 0:
-		_show_dialog(["%s은(는) 지쳐서 쉬고 있어요. %d분 뒤에 다시 도전할 수 있어요." % [boss["name"], ceili(rest / 60.0)]])
+		_show_dialog(["%s: 지쳐서 쉬는 중이에요. %d분 뒤에 다시 도전할 수 있어요." % [boss["name"], ceili(rest / 60.0)]])
 		return
 	var shell := _make_overlay_shell()
 	var column: VBoxContainer = shell["column"]

@@ -205,7 +205,7 @@ func _show_starter_picker() -> void:
 	start_btn.pressed.connect(_on_start_pressed)
 	btn_center.add_child(start_btn)
 
-	var foot := UiKit.make_label("저장된 모험이 있으면 자동으로 이어서 시작해요 · 개발용 빠른 시작: F9", 8, UiKit.COLOR_TEXT_DIM)
+	var foot := UiKit.make_label("저장된 모험이 있으면 자동으로 이어서 시작해요", 8, UiKit.COLOR_TEXT_DIM)
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(foot)
 
@@ -299,7 +299,7 @@ func _start_new_game(species_id: int) -> void:
 	GameState.save_game()
 	WorldScene.reset_world_session()
 	WorldScene.queue_intro_dialog([
-		"%s(이)가 파트너가 되었어요!" % str(sp.get("name", "파트너")),
+		"첫 파트너는 %s! 이제 함께 모험을 떠나요." % str(sp.get("name", "파트너")),
 		"왼쪽 위 「할 일」을 하나씩 따라가 보세요. 끝낼 때마다 보상을 받아요!",
 	])
 	_enter_world()

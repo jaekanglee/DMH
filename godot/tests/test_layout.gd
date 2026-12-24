@@ -1,0 +1,79 @@
+extends Node
+## 화면 배치 테스트 — 전투 카드 글자 잘림, 세로가 긴 화면의 방어 땅.
+## 실행: godot --headless --path godot res://tests/test_layout.tscn
+
+const BattleRules := preload("res://scripts/battle/battle_rules.gd")
+const BattlePacked := preload("res://scenes/battle/Battle.tscn")
+const DefensePacked := preload("res://scenes/defense/Defense.tscn")
+
+var passed := 0
+var failed := 0
+
+
+func _ready() -> void:
+	await _test_battle_cards_show_level()
+	await _test_defense_ground_fills_screen()
+	print("=== RESULT: PASS=%d FAIL=%d ===" % [passed, failed])
+	get_tree().quit(0 if failed == 0 else 1)
+
+
+func _check(cond: bool, label: String) -> void:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		print("FAIL: %s" % label)
+
+
+func _clipped(root: Node) -> Array:
+	var out: Array = []
+	for l in root.find_children("*", "Label", true, false):
+		if l.is_visible_in_tree() and l.clip_text:
+			var need: float = l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+			if need > l.size.x + 1.0:
+				out.append(l.text)
+	return out
+
+
+func _frames() -> void:
+	for i in range(3):
+		await get_tree().process_frame
+
+
+func _test_battle_cards_show_level() -> void:
+	var ids: Array = GameData.species.keys()
+	for start in range(0, ids.size(), 5):
+		GameState.new_game()
+		for id in ids.slice(start, start + 5):
+			GameState.add_mon(BattleRules.make_mon(int(id), 50))
+		var b = BattlePacked.instantiate()
+		b.zone = "금빛마을"
+		add_child(b)
+		await _frames()
+		_check(_clipped(b).is_empty(), "deploy cards fit: %s" % [_clipped(b)])
+		b._begin_combat_phase()
+		b.allies[0]["shield"] = 99
+		b._refresh_ui()
+		await _frames()
+		_check(_clipped(b).is_empty(), "combat cards fit: %s" % [_clipped(b)])
+		var texts: Array = b.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+		_check(texts.any(func(t: String) -> bool: return "Lv.50" in t and "HP" in t), "combat cards show level and hp")
+		b.free()
+
+
+func _test_defense_ground_fills_screen() -> void:
+	GameState.new_game()
+	GameState.add_mon(BattleRules.make_mon(1, 5))
+	for ratio in [Vector2i(640, 360), Vector2i(780, 360), Vector2i(640, 480), Vector2i(640, 640)]:
+		var vp := SubViewport.new()
+		vp.size = ratio
+		add_child(vp)
+		var d = DefensePacked.instantiate()
+		vp.add_child(d)
+		await _frames()
+		d.set_process(false)
+		var to_screen: Transform2D = d._field.get_global_transform_with_canvas()
+		_check((to_screen * d._field.ground_rect()).encloses(Rect2(Vector2.ZERO, ratio)), "defense ground covers %s" % ratio)
+		var core: Vector2 = to_screen * Vector2(d.CORE_X, d.CORE_Y)
+		_check(absf(core.y - ratio.y * 0.5) <= 21.0, "defense core is centered on %s" % ratio)
+		vp.free()

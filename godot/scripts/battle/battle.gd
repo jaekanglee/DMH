@@ -273,9 +273,9 @@ func _add_wild_enemies() -> void:
 	var pool: Array = table["pool"]
 	var min_lv := int(table["min"])
 	var max_lv := int(table["max"])
-	## 파티가 적은 초반에는 무리 크기를 출전 가능한 파티 + 1마리로 제한한다(혼자면 최대 2마리).
+	## 파티가 적은 초반에는 무리 크기를 출전 가능한 파티 + 1마리로 제한한다. 혼자면 1대1로만 만난다.
 	var fighters := GameState.party.filter(BattleRules.can_fight).size()
-	var count := BattleRules.rand_int(1, mini(5, fighters + 1))
+	var count := 1 if fighters <= 1 else BattleRules.rand_int(1, mini(5, fighters + 1))
 	for i in range(count):
 		var sp_id := int(pool[randi() % pool.size()])
 		var lv := BattleRules.rand_int(min_lv, max_lv)
@@ -1102,7 +1102,7 @@ func _give_boss_reward() -> String:
 	var slot := str(BattleRules.SLOT_ORDER.pick_random())
 	var item := BattleRules.roll_harness(slot, str(boss["grade"]), str(boss["zone"]))
 	GameState.add_harness(item)
-	return "%s을(를) 이겼다! [%s] %s 하네스 획득 (%s)" % [boss["name"], boss["grade"], UiKit.slot_label(slot), UiKit.harness_stats_text(item)]
+	return "보스 격파: %s! [%s] %s 하네스 획득 (%s)" % [boss["name"], boss["grade"], UiKit.slot_label(slot), UiKit.harness_stats_text(item)]
 
 
 func _on_win_confirm() -> void:
@@ -1660,7 +1660,7 @@ func _make_formation_slot_card(slot: int) -> PanelContainer:
 		info.add_theme_constant_override("separation", 0)
 		info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row_box.add_child(info)
-		var name_label := UiKit.make_label("%s Lv.%d" % [str(mon.get("name", "?")), int(mon.get("level", 1))], 8, UiKit.COLOR_TEXT)
+		var name_label := UiKit.make_label(str(mon.get("name", "?")), 8, UiKit.COLOR_TEXT)
 		name_label.clip_text = true
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1753,8 +1753,7 @@ func _make_deploy_party_card(party_idx: int) -> PanelContainer:
 	top.add_theme_constant_override("separation", 3)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(top)
-	var name_label := UiKit.make_label("%s%s Lv.%d" % ["▶ " if picked else "", str(mon.get("name", "?")), int(mon.get("level", 1))],
-		9, UiKit.COLOR_TEXT)
+	var name_label := UiKit.make_label(str(mon.get("name", "?")), 9, UiKit.COLOR_TEXT)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1768,12 +1767,18 @@ func _make_deploy_party_card(party_idx: int) -> PanelContainer:
 	var hp_col: Color = UiKit.COLOR_HP_FILL if ratio > 0.5 else (UiKit.COLOR_GOLD if ratio > 0.25 else UiKit.COLOR_RED)
 	var bar := UiKit.make_bar(float(hp), float(max_hp), hp_col, 4.0)
 	info.add_child(bar)
+	info.add_child(_level_hp_label(mon))
 
 	UiKit.ignore_mouse_recursive(card)
 	UiKit.set_hover_style(card, normal, hover)
 	var bound_idx := party_idx
 	UiKit.attach_click(card, func() -> void: _toggle_pick(bound_idx))
 	return card
+
+
+func _level_hp_label(mon: Dictionary) -> Label:
+	## 이름 옆에 두면 긴 이름에서 레벨이 잘려, HP바 아래에 따로 적는다.
+	return UiKit.make_label("Lv.%d · HP %d/%d" % [int(mon.get("level", 1)), int(mon.get("hp", 0)), int(mon.get("maxHp", 1))], 8, UiKit.COLOR_TEXT_MUTED)
 
 
 func _toggle_pick(party_idx: int) -> void:
@@ -2061,7 +2066,7 @@ func _make_ally_card(i: int) -> PanelContainer:
 	top.add_theme_constant_override("separation", 3)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(top)
-	var name_label := UiKit.make_label("%s%s Lv.%d" % ["▶ " if is_turn else "", str(mon.get("name", "?")), int(mon.get("level", 1))], 9,
+	var name_label := UiKit.make_label("%s%s" % ["▶ " if is_turn else "", str(mon.get("name", "?"))], 9,
 		UiKit.COLOR_GOLD_SOFT if is_turn else (UiKit.COLOR_TEXT_DIM if dead else UiKit.COLOR_TEXT))
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -2077,6 +2082,7 @@ func _make_ally_card(i: int) -> PanelContainer:
 	if dead:
 		bar_col = Color(0.35, 0.35, 0.35, 0.8)
 	v.add_child(UiKit.make_bar(float(hp), float(max_hp), bar_col, 4.0))
+	v.add_child(_level_hp_label(mon))
 	if int(a.get("shield", 0)) > 0 and not dead:
 		v.add_child(UiKit.make_label("보호 %d" % int(a["shield"]), 8, UiKit.COLOR_CYAN_SOFT))
 
