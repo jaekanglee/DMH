@@ -109,6 +109,11 @@ func get_town(id: String) -> Dictionary:
 	return towns.get(id, {})
 
 
+func spawn_zones(species_id: int) -> Array:
+	## 이 종이 야생으로 나오는 구역 이름(spawns.json 순서).
+	return spawns.keys().filter(func(zone: String) -> bool: return spawns[zone]["pool"].has(float(species_id)))
+
+
 func species_count() -> int:
 	return species.size()
 
