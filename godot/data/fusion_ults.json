@@ -113,9 +113,9 @@
     "perUnit": 0.14
   },
   "ultDamage": {
-    "powerBase": 45,
-    "powerPerUnit": 18,
-    "atkWeight": 0.9,
+    "powerBase": 10,
+    "powerPerUnit": 4,
+    "atkWeight": 0.4,
     "powerWeight": 0.55,
     "varianceMin": 0.92,
     "varianceMax": 1.08,

@@ -22,6 +22,8 @@ func _ready() -> void:
 	_test_all_fainted_cannot_enter()
 	_test_enemy_uses_aoe_then_cooldown()
 	_test_enemy_uses_single_on_lone_ally()
+	_test_ult_uses_the_turn()
+	_test_ult_hurts_but_does_not_wipe()
 	_test_pack_size_for_small_party()
 	if had_save:
 		var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -158,6 +160,37 @@ func _test_enemy_uses_single_on_lone_ally() -> void:
 	_check(int(b.enemies[0]["cds"].get("flameSpear", 0)) > 0 if b.enemies[0].has("cds") else false,
 		"enemy skill: strongest single skill goes on cooldown")
 	b.free()
+
+
+func _test_ult_uses_the_turn() -> void:
+	var b := _battle([1, 2, 3])
+	b.enemies[0]["mon"]["hp"] = 9999
+	b.enemies[0]["mon"]["maxHp"] = 9999
+	b.allies[0]["av"] = -1.0
+	b._begin_next_turn()
+	_check(is_same(b.current_unit, b.allies[0]), "ult: ally 0 is acting")
+	b.party_gauge = b._gauge_max()
+	b._fire_ult([0, 1, 2])
+	_check(int(b.enemies[0]["mon"]["hp"]) < 9999, "ult: hits the enemy")
+	_check(not is_same(b.current_unit, b.allies[0]), "ult: the acting ally's turn is over")
+	b.free()
+
+
+func _test_ult_hurts_but_does_not_wipe() -> void:
+	## 같은 레벨 적의 HP를 크게 깎되 한 방에 전멸시키지는 않는다.
+	for level in [5, 12, 25]:
+		_party([1, 4, 6, 7], level)
+		var b = BattleScene.instantiate()
+		add_child(b)
+		b.set_process(false)
+		b.enemies.resize(1)
+		b.enemies[0]["mon"] = BattleRules.make_mon(6, level)
+		b._begin_combat_phase()
+		b.party_gauge = b._gauge_max()
+		b._fire_ult_all()
+		var left := BattleRules.hp_ratio(b.enemies[0])
+		_check(left > 0.1 and left < 0.75, "ult: Lv.%d enemy keeps part of its hp (got %.2f)" % [level, left])
+		b.free()
 
 
 func _test_pack_size_for_small_party() -> void:

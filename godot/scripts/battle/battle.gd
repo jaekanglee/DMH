@@ -1340,7 +1340,11 @@ func _fire_ult(indices: Array) -> void:
 		_ring_fx(Vector2(e["x"], e["y"]), 48.0, col2, 0.6)
 	_shake = maxf(_shake, 6.5)
 	_check_battle_outcome()
-	if not finished:
+	if finished:
+		return
+	if current_side == "ally":
+		_finish_unit_turn(current_unit)
+	else:
 		_refresh_ui()
 
 
@@ -2141,7 +2145,7 @@ func _build_ult_select_ui() -> void:
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 8)
 	column.add_child(title_row)
-	var title := UiKit.make_label("합동 궁극기 조합 선택", 14, UiKit.COLOR_GOLD)
+	var title := UiKit.make_label("합동 궁극기 조합 선택 · 이번 턴을 써요", 14, UiKit.COLOR_GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
 	var back_btn := UiKit.make_button("취소")

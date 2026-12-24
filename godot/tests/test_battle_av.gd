@@ -812,9 +812,9 @@ func _test_battle_ult_flow() -> void:
 	for e in b.enemies:
 		e["mon"]["hp"] = 5000
 		e["mon"]["maxHp"] = 5000
+	_check(_to_ally_turn(b), "ult: ally turn reached")
+	var caster: Dictionary = b.current_unit
 	var cur_uid := str(b.current_unit["mon"].get("uid", ""))
-	var cur_side: String = str(b.current_side)
-	var cur_idx: int = int(b.current_idx)
 	b.party_gauge = b._gauge_max()
 	b._enter_ult_select()
 	_eq_str(str(b.phase), "ult_select", "ult select phase entered")
@@ -832,8 +832,7 @@ func _test_battle_ult_flow() -> void:
 	for e in b.enemies:
 		enemy_hp_after += int(e["mon"]["hp"])
 	_check(enemy_hp_after < enemy_hp_before, "ult damaged enemies")
-	_eq_str(str(b.current_side), cur_side, "ult does not consume current turn side")
-	_eq_int(b.current_idx, cur_idx, "ult does not consume current turn idx")
+	_check(not is_same(b.current_unit, caster), "ult consumes the caster's turn")
 	_check(is_equal_approx(b.party_gauge, 0.0), "ult resets party gauge")
 	# 궁극기로 전멸 → 승리 메시지
 	var result_holder := {"result": ""}
