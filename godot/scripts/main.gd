@@ -14,6 +14,7 @@ const WorldScene := preload("res://scripts/world/world.gd")
 const WorldPacked: PackedScene = preload("res://scenes/world/World.tscn")
 const BattlePacked: PackedScene = preload("res://scenes/battle/Battle.tscn")
 const DefensePacked: PackedScene = preload("res://scenes/defense/Defense.tscn")
+const GardenPacked: PackedScene = preload("res://scenes/garden/Garden.tscn")
 const UiKit := preload("res://scripts/ui/ui_style.gd")
 
 const STARTER_IDS: Array[int] = [1, 2, 3]
@@ -84,6 +85,7 @@ func _enter_world() -> Node:
 	var w = WorldPacked.instantiate()
 	w.battle_requested.connect(_on_world_battle_requested)
 	w.defense_requested.connect(_on_world_defense_requested)
+	w.garden_requested.connect(_on_world_garden_requested)
 	_swap_scene(w)
 	return w
 
@@ -105,6 +107,12 @@ func _on_world_defense_requested(town_id: String) -> void:
 	defense.town_id = town_id
 	defense.defense_finished.connect(_on_defense_finished)
 	_swap_scene(defense)
+
+
+func _on_world_garden_requested() -> void:
+	var garden = GardenPacked.instantiate()
+	garden.garden_closed.connect(_enter_world)
+	_swap_scene(garden)
 
 
 func _on_defense_finished(result: Dictionary) -> void:
@@ -275,7 +283,8 @@ func _start_new_game(species_id: int) -> void:
 	WorldScene.reset_world_session()
 	WorldScene.queue_intro_dialog([
 		"%s(이)가 파트너가 되었어요!" % str(sp.get("name", "파트너")),
-		"마을의 황금 깃발(거점 코어)에 A를 눌러 거점으로 삼아 보세요. 거점 코어에서 원할 때 「습격 방어 시작」으로 직접 나설 수 있어요!",
+		"먼저 풀숲에서 별빛볼로 동료를 모아 보세요. 혼자서는 습격을 막기 어려워요!",
+		"동료가 생기면 마을의 거점 코어에 A를 눌러 거점으로 삼으세요. 정원에서 일을 맡기고 습격도 막을 수 있어요.",
 	])
 	_enter_world()
 
