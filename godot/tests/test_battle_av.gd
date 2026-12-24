@@ -16,11 +16,14 @@ extends Node
 ##  10) 무대 배치: 5v5 전원(HP바·▼ 화살표·발밑 링 포함)이 상단 6턴 바 아래 ~ 하단 도크 위 안전 영역 안
 ##  11) 별빛볼 대상 지정 모드(ball_select): 진입/취소 무소모, 특정 적 탭 지정, 성공·실패 시 턴·볼 소모 및 AV 진행
 ##  12) 스킬 버튼 부제에 실제 skill.power 값(위력 N) 표시
+##  13) 월드 자동 습격 OFF: 타이머가 지나도 defense_requested 미발동, 거점 첫 활성화 안내만, 패널 직접 진입 시 발동
 
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const BattleScene := preload("res://scenes/battle/Battle.tscn")
 const BattleScript := preload("res://scripts/battle/battle.gd")
 const UnitViewScript := preload("res://scripts/battle/unit_view.gd")
+const WorldScript := preload("res://scripts/world/world.gd")
+const WorldPacked: PackedScene = preload("res://scenes/world/World.tscn")
 const SAVE_PATH := "user://save.json"
 
 var passed := 0
@@ -106,6 +109,8 @@ func _main() -> void:
 	_test_formation_layout_bounds()
 	print("=== HarnessRig overlay/aura tests ===")
 	await _test_harness_rig_overlay_aura()
+	print("=== World manual defense entry tests ===")
+	await _test_world_manual_defense_entry()
 
 	_restore_save()
 	print("=== RESULT: PASS=%d FAIL=%d ===" % [passed, failed])
@@ -1695,6 +1700,58 @@ func _test_aoe_skill_immediate() -> void:
 	_eq_int(int(u["cds"].get(aoe_id, -1)), BattleRules.skill_cooldown_for(GameData.get_skill(aoe_id)), "aoe: cooldown consumed")
 	_check(str(b.current_unit["mon"].get("uid", "")) != actor_uid, "aoe: turn consumed")
 	b.free()
+	await get_tree().process_frame
+
+
+func _test_world_manual_defense_entry() -> void:
+	## 자동 습격(타운 디펜스) 진입 OFF — 플레이어가 직접 「습격 방어 시작」을 누를 때만 defense_requested 발동.
+	GameState.new_game()
+	GameState.add_mon(BattleRules.make_mon(1, 5))
+	GameState.claim_base("gold")
+	WorldScript.reset_world_session()
+	var w = WorldPacked.instantiate()
+	var events: Array = []
+	w.defense_requested.connect(func(tid: String) -> void: events.append(tid))
+	get_tree().root.add_child(w)
+	await get_tree().process_frame
+
+	# 1) 거점 보유 상태에서 긴 시간이 지나도 자동 발동 없음(직접 호출 + _process 경유)
+	w._update_raid_timer(120.0)
+	await get_tree().process_frame
+	_eq_int(events.size(), 0, "world: _update_raid_timer(120) does not emit defense_requested")
+	_check(not w._leaving, "world: auto raid timer keeps world active")
+	WorldScript.set_raid_countdown_for_next_world(0.01)
+	await get_tree().create_timer(0.2).timeout
+	_eq_int(events.size(), 0, "world: countdown expiry in _process does not emit defense_requested")
+	_check(not w._leaving, "world: countdown expiry leaves world active")
+
+	# 2) 거점 코어 첫 활성화 — 대화만 띄우고 대화가 끝나도 방어 씬으로 강제 진입하지 않음
+	var unclaimed_id := ""
+	for tid in GameData.towns.keys():
+		var sid := str(tid)
+		if not bool(GameState.bases.get(sid, false)):
+			unclaimed_id = sid
+			break
+	_check(unclaimed_id != "", "world: found unclaimed town for first-activation test")
+	if unclaimed_id != "":
+		w._open_base_dialog(unclaimed_id)
+		_check(bool(GameState.bases.get(unclaimed_id, false)), "world: first activation claims the base")
+		_check(w._dialog_open, "world: first activation shows guidance dialog")
+		var guard := 0
+		while w._dialog_open and guard < 10:
+			w._advance_dialog()
+			guard += 1
+		_check(not w._dialog_open, "world: guidance dialog closes normally")
+		_eq_int(events.size(), 0, "world: closing first-activation dialog does not emit defense_requested")
+		_check(not w._leaving, "world: first activation does not force-enter defense")
+
+	# 3) 패널의 「습격 방어 시작」 직접 진입 — defense_requested(town_id) 정상 발동
+	w._start_defense_from_panel("gold")
+	_eq_int(events.size(), 1, "world: _start_defense_from_panel emits once")
+	if events.size() >= 1:
+		_eq_str(str(events[0]), "gold", "world: manual entry emits defense_requested(gold)")
+	_check(w._leaving, "world: manual entry leaves world for defense")
+	w.free()
 	await get_tree().process_frame
 
 

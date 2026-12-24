@@ -5,7 +5,8 @@ extends Node2D
 ##   · 18걸음마다 선두 신뢰도 +1, 구역 전환 토스트, 마을 발견(코어 근처/구역 진입)
 ##   · 건물 상호작용(A/Enter): 치유의 샘(+) · 상점($) · 감정소(A) · 거점 코어(B) · 표지판(!)
 ##   · g/f/s 타일 19% 확률 야생 조우 → battle_requested(tile_type)
-##   · 거점 보유 시 24~52초 비주기 습격 카운트다운 → defense_requested(town_id)
+##   · 자동 습격 OFF: 거점 보유 시에도 카운트다운으로 자동 진입하지 않음
+##     (거점 코어 → 거점 패널의 「습격 방어 시작」으로 직접 진입할 때만 defense_requested(town_id))
 ##   · WorldHud.tscn + MenuDrawer / BagPanel / MonsterDetailPanel / SlotEquipPanel 마운트·연결
 ##
 ## 씬 전환은 씬-로컬 시그널(battle_requested · defense_requested)로만 Main에 알린다.
@@ -33,6 +34,8 @@ const ENCOUNTER_CHANCE := 0.19
 const WALK_TRUST_INTERVAL := 18
 const CAMERA_ZOOM := 2.0
 const DEFAULT_RAID_COUNTDOWN := 32.0
+## 자동 습격 진입 스위치 — false면 raid_countdown이 0이 되어도 defense_requested를 자동 발동하지 않는다.
+const AUTO_RAID_ENABLED := false
 const SHOP_ITEMS := [
 	{"key": "ball", "name": "별빛볼", "price": 100, "desc": "야생 도트몬 포획용"},
 	{"key": "potion", "name": "상처약", "price": 80, "desc": "선두 HP +35 회복"},
@@ -317,6 +320,9 @@ func _update_zone(initial: bool) -> void:
 
 
 func _update_raid_timer(delta: float) -> void:
+	## 자동 습격 진입 OFF — 플레이어가 직접 「습격 방어 시작」을 누를 때만 방어 씬으로 넘어간다.
+	if not AUTO_RAID_ENABLED:
+		return
 	if GameState.claimed_base_count() <= 0:
 		return
 	raid_countdown -= delta
@@ -384,14 +390,14 @@ func _open_base_dialog(town_id: String) -> void:
 	if tw.is_empty():
 		return
 	if not bool(GameState.bases.get(town_id, false)):
-		## index.html openBaseDialog(): 거점 활성화 → 레이드 타이머 24~38초 → 대화 후 바로 방어
+		## 거점 활성화 — 자동 습격 OFF이므로 바로 방어 씬으로 넘어가지 않고 안내만 한다.
 		GameState.claim_base(town_id)
-		raid_countdown = float(BattleRules.rand_int(24, 38))
+		raid_countdown = float(BattleRules.rand_int(24, 38))  # 값만 세팅(자동 발동 없음)
 		GameState.save_game()
 		_show_dialog([
 			"%s 거점 코어를 활성화했다!" % str(tw.get("name", "")),
-			"이제 비주기적으로 사방에서 야생 도트몬스터들이 몰려옵니다. 바로 방어 훈련을 해 볼까요?",
-		], _request_defense.bind(town_id))
+			"원할 때 거점 코어에서 「습격 방어 시작」을 눌러 직접 진입할 수 있습니다.",
+		])
 	else:
 		_open_bases_panel()
 
