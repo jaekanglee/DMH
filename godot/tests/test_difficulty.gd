@@ -23,6 +23,7 @@ func _ready() -> void:
 	_test_defense_rewards_follow_town_level()
 	_test_zone_levels_climb()
 	_test_zone_toast_shows_level()
+	_test_defender_aoe_needs_a_crowd()
 	_test_command_cooldown()
 	_test_all_fainted_cannot_enter()
 	_test_enemy_uses_aoe_then_cooldown()
@@ -83,7 +84,7 @@ func _test_raiders_tougher() -> void:
 func _test_raider_hp_curve() -> void:
 	_check(DefenseScript.raider_hp(3) == 285, "defense: first town raiders keep their hp")
 	_check(DefenseScript.raider_hp(5) == 415, "defense: hp at the bend")
-	_check(DefenseScript.raider_hp(14) == 595, "defense: hp grows slowly after Lv.5")
+	_check(DefenseScript.raider_hp(14) == 775, "defense: hp grows slowly after Lv.5")
 
 
 func _test_defense_rewards_follow_town_level() -> void:
@@ -125,6 +126,32 @@ func _test_zone_toast_shows_level() -> void:
 	w._update_zone(false)
 	_check("야생 Lv.2~4" in w._hud._toast_subtitle_label.text, "zones: toast shows wild levels (got %s)" % w._hud._toast_subtitle_label.text)
 	w.free()
+
+
+func _aoe_casts(positions: Array) -> int:
+	## positions에 적을 세우고 200번 시전했을 때 범위 스킬 횟수.
+	_party([1], 5)
+	var d := _defense()
+	while d.enemies.size() < positions.size():
+		d._spawn_raider()
+	var casts := 0
+	for i in range(200):
+		for k in range(positions.size()):
+			d.enemies[k]["x"] = positions[k].x
+			d.enemies[k]["y"] = positions[k].y
+		d.effects.clear()
+		d._defender_cast(d.defenders[0])
+		casts += 1 if d.effects[0]["type"] == "aoe" else 0
+	d.free()
+	return casts
+
+
+func _test_defender_aoe_needs_a_crowd() -> void:
+	## 범위 스킬은 대기 시간이 길어 3마리 이상 맞힐 때만 이득이다.
+	_check(_aoe_casts([Vector2(80, 20), Vector2(80, 140), Vector2(0, 70), Vector2(160, 70)]) == 0, "defense: no aoe on scattered raiders")
+	_check(_aoe_casts([Vector2(60, 60), Vector2(66, 60)]) == 0, "defense: no aoe on just two")
+	var casts := _aoe_casts([Vector2(60, 60), Vector2(66, 60), Vector2(60, 66)])
+	_check(casts > 40, "defense: aoe on a crowd (got %d/200)" % casts)
 
 
 func _test_command_cooldown() -> void:

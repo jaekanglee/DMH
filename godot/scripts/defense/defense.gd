@@ -32,9 +32,11 @@ const RAIDER_HP_BASE := 90.0
 const RAIDER_HP_PER_LEVEL := 65.0
 ## 수비대 피해량은 체력만큼 빨리 늘지 않으므로 이 레벨부터는 체력을 완만하게 늘린다.
 const RAIDER_HP_BEND_LEVEL := 5
-const RAIDER_HP_PER_HIGH_LEVEL := 20.0
+const RAIDER_HP_PER_HIGH_LEVEL := 40.0
 const DEFENDER_CD_SCALE := 0.72
 const AOE_CHANCE := 0.42
+## 범위 스킬은 대기 시간이 단일 스킬의 2배가 넘어, 이만큼 맞힐 때만 쓴다.
+const AOE_MIN_TARGETS := 3
 const COMMAND_RADIUS := 78.0
 const COMMAND_DAMAGE := 24.0
 const COMMAND_COOLDOWN := 8.0
@@ -399,7 +401,7 @@ func _remove_enemy_at(i: int, was_killed: bool) -> void:
 
 
 func _defender_cast(d: Dictionary) -> void:
-	## index.html stepDefense() 수비 자동 시전: 최근접 적, 2마리 이상이면 42% 확률로 범위 스킬.
+	## index.html stepDefense() 수비 자동 시전: 최근접 적. 범위 안에 3마리 이상 모이면 42% 확률로 범위 스킬.
 	var target_idx := 0
 	var min_d := 99999.0
 	for i in range(enemies.size()):
@@ -409,8 +411,13 @@ func _defender_cast(d: Dictionary) -> void:
 			min_d = dd
 			target_idx = i
 	var mon: Dictionary = d["mon"]
-	var use_aoe: bool = enemies.size() >= 2 and randf() < AOE_CHANCE
-	var pool := _castable(mon.get("aoe", []) if use_aoe else mon.get("single", []))
+	var pool: Array = []
+	if randf() < AOE_CHANCE:
+		var center := Vector2(float(enemies[target_idx]["x"]), float(enemies[target_idx]["y"]))
+		pool = _castable(mon.get("aoe", [])).filter(func(id: Variant) -> bool:
+			var aoe: Dictionary = GameData.get_skill(str(id))
+			return aoe.has("effect") or enemies.filter(func(e: Dictionary) -> bool:
+				return Vector2(float(e["x"]), float(e["y"])).distance_to(center) <= float(aoe.get("radius", 46))).size() >= AOE_MIN_TARGETS)
 	if pool.is_empty():
 		pool = _castable(mon.get("single", []))
 	if pool.is_empty():
