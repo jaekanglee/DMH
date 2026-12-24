@@ -1,5 +1,7 @@
 extends Node2D
 ## 전투·디펜스 공용 몬스터 표시 노드 — 종족 스프라이트 + HarnessRig + 그림자 + HP바 + 선택 링.
+## HarnessRig 기본값(show_part_overlays = false)에서는 파츠 덧씌우기 없이 원본 스프라이트 +
+## 착용 장비 최고 등급(B/A/S) 오라·반짝이만 그려진다. 이 노드는 파츠를 따로 그리지 않는다.
 ##
 ## 전투(battle.gd)에서는 set_turn_indicator("ally" | "enemy")로 현재 턴 유닛을 강조한다:
 ## 발밑 이중 발광 링(외곽 소프트 글로우 + 선명한 내측 링, 펄스) + 머리 위 황금 ▼ 화살표(바운스).
@@ -72,6 +74,7 @@ func _build_if_needed() -> void:
 	_rig = RIG_SCENE.instantiate()
 	_rig.name = "HarnessRig"
 	_rig.position = Vector2(-48.0, -48.0)  # 96×96 캔버스 좌상단을 스프라이트 중심에 맞춤
+	# show_part_overlays는 기본 false(파츠 덧씌우기 OFF) — 등급 오라/반짝이만 표시된다.
 	_visual.add_child(_rig)
 
 	_hp_back = ColorRect.new()
