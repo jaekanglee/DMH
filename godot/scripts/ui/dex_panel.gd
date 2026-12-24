@@ -9,7 +9,6 @@ const UiKit := preload("res://scripts/ui/ui_style.gd")
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 
 const COLUMNS := 4
-const TAP_SLOP := 8.0
 const UNKNOWN_NAME := "???"
 ## 스프라이트 색 — 포획해야 온전한 색이 보인다.
 const SPRITE_TINTS := {
@@ -24,7 +23,6 @@ const STATE_COLORS := {"": UiKit.COLOR_TEXT_DIM, "seen": UiKit.COLOR_CYAN_SOFT, 
 var cells: Dictionary = {}
 var detail: VBoxContainer
 var selected_id: int = 0
-var _press_pos := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -124,20 +122,8 @@ func _make_cell(id: int) -> PanelContainer:
 	name_label.clip_text = true
 	col.add_child(name_label)
 	UiKit.ignore_mouse_recursive(cell)
-	cell.mouse_filter = Control.MOUSE_FILTER_PASS
-	cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	cell.gui_input.connect(_on_cell_input.bind(id))
+	UiKit.attach_click(cell, select.bind(id))
 	return cell
-
-
-func _on_cell_input(event: InputEvent, id: int) -> void:
-	## 누름 이벤트를 삼키면 터치 스크롤이 막히므로, 끌지 않고 손을 뗐을 때만 고른다.
-	if not (event is InputEventMouseButton) or event.button_index != MOUSE_BUTTON_LEFT:
-		return
-	if event.pressed:
-		_press_pos = event.global_position
-	elif event.global_position.distance_to(_press_pos) < TAP_SLOP:
-		select(id)
 
 
 func _style_cell(id: int) -> void:

@@ -24,6 +24,9 @@ const COLOR_RED := Color(0.972549, 0.443137, 0.443137)         # #f87171
 const COLOR_HP_FILL := Color(0.290196, 0.870588, 0.501961)     # #4ade80
 const COLOR_TRUST_FILL := Color(1.0, 0.478431, 0.635294)       # #ff7aa2
 
+## 누른 자리에서 이보다 멀리 떼면 탭이 아니라 끌기로 본다(px).
+const TAP_SLOP := 8.0
+
 const SLOT_ORDER := ["head", "body", "gloves", "legs"]
 const SPRITE_DIR := "res://assets/sprites/"
 
@@ -235,13 +238,18 @@ static func set_hover_style(control: Control, normal_sb: StyleBox, hover_sb: Sty
 
 
 static func attach_click(control: Control, callback: Callable) -> void:
-	control.mouse_filter = Control.MOUSE_FILTER_STOP
+	## 누름 이벤트를 삼키면 스크롤 목록을 손가락으로 끌 수 없으므로 부모로 넘기고, 끌지 않고 뗐을 때만 실행한다.
+	control.mouse_filter = Control.MOUSE_FILTER_PASS
 	control.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var press := {"pos": Vector2.INF}
 	control.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton:
 			var mb: InputEventMouseButton = event
-			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-				control.accept_event()
+			if mb.button_index != MOUSE_BUTTON_LEFT:
+				return
+			if mb.pressed:
+				press["pos"] = mb.global_position
+			elif mb.global_position.distance_to(press["pos"]) < TAP_SLOP:
 				callback.call()
 	)
 
