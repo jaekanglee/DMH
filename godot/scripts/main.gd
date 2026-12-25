@@ -172,7 +172,7 @@ func _show_starter_picker() -> void:
 	column.add_theme_constant_override("separation", 3)
 	outer.add_child(column)
 
-	var tag := UiKit.make_label("16비트 레트로 몬스터 수집 RPG", 9, UiKit.COLOR_TEXT_DIM)
+	var tag := UiKit.make_label("16비트 레트로 몬스터 수집 RPG", 10, UiKit.COLOR_TEXT_DIM)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(tag)
 
@@ -180,7 +180,7 @@ func _show_starter_picker() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
 
-	var subtitle := UiKit.make_label("거점 디펜스 · 9속성 상성 · 신뢰도 성장", 10, UiKit.COLOR_TEXT_MUTED)
+	var subtitle := UiKit.make_label("거점 디펜스 · 9속성 상성 · 신뢰도 성장", 11, UiKit.COLOR_TEXT_MUTED)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(subtitle)
 
@@ -205,7 +205,7 @@ func _show_starter_picker() -> void:
 	start_btn.pressed.connect(_on_start_pressed)
 	btn_center.add_child(start_btn)
 
-	var foot := UiKit.make_label("저장된 모험이 있으면 자동으로 이어서 시작해요", 8, UiKit.COLOR_TEXT_DIM)
+	var foot := UiKit.make_label("저장된 모험이 있으면 자동으로 이어서 시작해요", 10, UiKit.COLOR_TEXT_DIM)
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(foot)
 
@@ -247,16 +247,16 @@ func _make_starter_card(species_id: int) -> PanelContainer:
 
 	var pill_center := CenterContainer.new()
 	col.add_child(pill_center)
-	pill_center.add_child(UiKit.make_pill(str(el_info.get("name", el_id)), 9, el_col, el_col,
+	pill_center.add_child(UiKit.make_pill(str(el_info.get("name", el_id)), 10, el_col, el_col,
 		Color(el_col.r, el_col.g, el_col.b, 0.22), 8))
 
 	var stats := UiKit.make_label("생 %d · 공 %d · 방 %d · 속 %d" % [
 		int(sp.get("hp", 0)), int(sp.get("atk", 0)), int(sp.get("def", 0)), int(sp.get("spd", 0))
-	], 9, UiKit.COLOR_TEXT_MUTED)
+	], 10, UiKit.COLOR_TEXT_MUTED)
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(stats)
 
-	var note := UiKit.make_label("%s 속성 · Lv.%d로 시작" % [str(el_info.get("name", el_id)), STARTER_LEVEL], 8, UiKit.COLOR_TEXT_DIM)
+	var note := UiKit.make_label("%s 속성 · Lv.%d로 시작" % [str(el_info.get("name", el_id)), STARTER_LEVEL], 10, UiKit.COLOR_TEXT_DIM)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(note)
 

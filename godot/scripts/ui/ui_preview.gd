@@ -151,7 +151,7 @@ func _build_ui() -> void:
 	var title := UiKit.make_label("Gear/UI 미리보기 — 3탭 가방 · 몬스터 상세 · 슬롯 장비", 16, UiKit.COLOR_GOLD)
 	column.add_child(title)
 
-	var subtitle := UiKit.make_label("샘플 데이터는 파티/하네스 가방이 비어 있을 때만 채워요. 아래 버튼으로 패널을 열어 확인하세요.", 10, UiKit.COLOR_TEXT_MUTED)
+	var subtitle := UiKit.make_label("샘플 데이터는 파티/하네스 가방이 비어 있을 때만 채워요. 아래 버튼으로 패널을 열어 확인하세요.", 11, UiKit.COLOR_TEXT_MUTED)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(subtitle)
 
@@ -163,46 +163,46 @@ func _build_ui() -> void:
 	column.add_child(button_row)
 
 	var bag_btn := UiKit.make_button("가방 열기", true)
-	bag_btn.add_theme_font_size_override("font_size", 11)
+	bag_btn.add_theme_font_size_override("font_size", 12)
 	bag_btn.custom_minimum_size = Vector2(0, 30)
 	bag_btn.pressed.connect(_open_bag)
 	button_row.add_child(bag_btn)
 
 	var equip_btn := UiKit.make_button("슬롯 장비 열기 (선두 · 머리)", true)
-	equip_btn.add_theme_font_size_override("font_size", 11)
+	equip_btn.add_theme_font_size_override("font_size", 12)
 	equip_btn.custom_minimum_size = Vector2(0, 30)
 	equip_btn.pressed.connect(func() -> void: _open_slot_equip(0, "head"))
 	button_row.add_child(equip_btn)
 
 	var hud_btn := UiKit.make_button("WorldHud 토글", true)
-	hud_btn.add_theme_font_size_override("font_size", 11)
+	hud_btn.add_theme_font_size_override("font_size", 12)
 	hud_btn.custom_minimum_size = Vector2(0, 30)
 	hud_btn.pressed.connect(_toggle_world_hud)
 	button_row.add_child(hud_btn)
 
 	var toast_btn := UiKit.make_button("구역 토스트")
-	toast_btn.add_theme_font_size_override("font_size", 11)
+	toast_btn.add_theme_font_size_override("font_size", 12)
 	toast_btn.custom_minimum_size = Vector2(0, 30)
 	toast_btn.pressed.connect(_preview_zone_toast)
 	button_row.add_child(toast_btn)
 
 	var menu_btn := UiKit.make_button("메뉴 서랍")
-	menu_btn.add_theme_font_size_override("font_size", 11)
+	menu_btn.add_theme_font_size_override("font_size", 12)
 	menu_btn.custom_minimum_size = Vector2(0, 30)
 	menu_btn.pressed.connect(_open_menu_drawer)
 	button_row.add_child(menu_btn)
 
-	var roster_title := UiKit.make_label("샘플 파티 (몬스터를 탭하면 상세 패널)", 10, UiKit.COLOR_GOLD_SOFT)
+	var roster_title := UiKit.make_label("샘플 파티 (몬스터를 탭하면 상세 패널)", 11, UiKit.COLOR_GOLD_SOFT)
 	column.add_child(roster_title)
 
 	_roster_row = HBoxContainer.new()
 	_roster_row.add_theme_constant_override("separation", 6)
 	column.add_child(_roster_row)
 
-	_bag_summary = UiKit.make_label("", 10, UiKit.COLOR_TEXT_MUTED)
+	_bag_summary = UiKit.make_label("", 11, UiKit.COLOR_TEXT_MUTED)
 	column.add_child(_bag_summary)
 
-	_hint_label = UiKit.make_label("", 9, UiKit.COLOR_TEXT_DIM)
+	_hint_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT_DIM)
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
@@ -225,14 +225,14 @@ func _on_gold_changed(_amount: int) -> void:
 func _refresh_roster() -> void:
 	UiKit.clear_children(_roster_row)
 	if GameState.party.is_empty():
-		_roster_row.add_child(UiKit.make_label("(파티 없음)", 10, UiKit.COLOR_TEXT_DIM))
+		_roster_row.add_child(UiKit.make_label("(파티 없음)", 11, UiKit.COLOR_TEXT_DIM))
 	else:
 		for i in range(GameState.party.size()):
 			var raw: Variant = GameState.party[i]
 			if raw is Dictionary:
 				var mon: Dictionary = raw
 				var btn := UiKit.make_button("%s Lv.%d" % [str(mon.get("name", "?")), int(mon.get("level", 1))])
-				btn.add_theme_font_size_override("font_size", 10)
+				btn.add_theme_font_size_override("font_size", 11)
 				var bound_idx: int = i
 				btn.pressed.connect(func() -> void: _open_monster_detail(bound_idx))
 				_roster_row.add_child(btn)

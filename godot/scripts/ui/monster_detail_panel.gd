@@ -111,7 +111,7 @@ func _build_shell() -> void:
 	close_btn.pressed.connect(_on_close_pressed)
 	title_row.add_child(close_btn)
 
-	_empty_label = UiKit.make_label("파티에 몬스터가 없어요.", 11, UiKit.COLOR_TEXT_MUTED)
+	_empty_label = UiKit.make_label("파티에 몬스터가 없어요.", 12, UiKit.COLOR_TEXT_MUTED)
 	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_empty_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -163,14 +163,14 @@ func _build_shell() -> void:
 	_meta_row.add_theme_constant_override("separation", 4)
 	left_col.add_child(_meta_row)
 
-	_hp_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT)
+	_hp_label = UiKit.make_label("", 11, UiKit.COLOR_TEXT)
 	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left_col.add_child(_hp_label)
 
 	_hp_bar = UiKit.make_bar(0.0, 1.0, UiKit.COLOR_HP_FILL, 6.0)
 	left_col.add_child(_hp_bar)
 
-	_trust_label = UiKit.make_label("", 8, UiKit.COLOR_TEXT_MUTED)
+	_trust_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT_MUTED)
 	_trust_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_trust_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left_col.add_child(_trust_label)
@@ -178,7 +178,7 @@ func _build_shell() -> void:
 	_trust_bar = UiKit.make_bar(0.0, 100.0, UiKit.COLOR_TRUST_FILL, 5.0)
 	left_col.add_child(_trust_bar)
 
-	_stat_label = UiKit.make_label("", 9, UiKit.COLOR_TEXT_MUTED)
+	_stat_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT_MUTED)
 	_stat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left_col.add_child(_stat_label)
 
@@ -189,7 +189,7 @@ func _build_shell() -> void:
 	right_col.add_theme_constant_override("separation", 5)
 	_body_row.add_child(right_col)
 
-	var section := UiKit.make_label("하네스 장비 (머리 · 몸 · 장갑 · 다리) — 탭해서 장착 / 변경", 10, UiKit.COLOR_GOLD_SOFT)
+	var section := UiKit.make_label("하네스 장비 (머리 · 몸 · 장갑 · 다리) — 탭해서 장착 / 변경", 11, UiKit.COLOR_GOLD_SOFT)
 	right_col.add_child(section)
 
 	_slot_grid = GridContainer.new()
@@ -200,7 +200,7 @@ func _build_shell() -> void:
 	_slot_grid.add_theme_constant_override("v_separation", 6)
 	right_col.add_child(_slot_grid)
 
-	_bonus_label = UiKit.make_label("", 9, UiKit.COLOR_TEXT_MUTED)
+	_bonus_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT_MUTED)
 	right_col.add_child(_bonus_label)
 
 	_build_skill_section(column)
@@ -224,7 +224,7 @@ func _build_manage_rows(title_row: HBoxContainer) -> void:
 	_release_row = HBoxContainer.new()
 	_release_row.add_theme_constant_override("separation", 6)
 	title_row.add_child(_release_row)
-	_release_label = UiKit.make_label("", 10, UiKit.COLOR_GOLD_SOFT)
+	_release_label = UiKit.make_label("", 11, UiKit.COLOR_GOLD_SOFT)
 	_release_row.add_child(_release_label)
 	_release_yes = UiKit.make_button("놓아주기", false, true)
 	_release_yes.pressed.connect(_on_release_confirmed)
@@ -280,11 +280,11 @@ func _build_skill_section(parent: VBoxContainer) -> void:
 	header.add_theme_constant_override("separation", 6)
 	_skill_section.add_child(header)
 
-	_skill_title = UiKit.make_label("스킬 습득", 9, UiKit.COLOR_GOLD_SOFT)
+	_skill_title = UiKit.make_label("스킬 습득", 10, UiKit.COLOR_GOLD_SOFT)
 	_skill_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_skill_title)
 
-	_skill_count = UiKit.make_label("", 8, UiKit.COLOR_TEXT_MUTED)
+	_skill_count = UiKit.make_label("", 10, UiKit.COLOR_TEXT_MUTED)
 	_skill_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.add_child(_skill_count)
 
@@ -376,11 +376,11 @@ func _refresh() -> void:
 	var el_id := str(GameData.get_species(species_id).get("el", "neutral"))
 	var el_info := UiKit.element_info(el_id)
 	var el_col := UiKit.element_color(el_id)
-	_meta_row.add_child(UiKit.make_label("Lv.%d" % level, 11, UiKit.COLOR_TEXT_MUTED))
-	_meta_row.add_child(UiKit.make_pill(str(el_info.get("name", el_id)), 9, el_col, el_col,
+	_meta_row.add_child(UiKit.make_label("Lv.%d" % level, 12, UiKit.COLOR_TEXT_MUTED))
+	_meta_row.add_child(UiKit.make_pill(str(el_info.get("name", el_id)), 10, el_col, el_col,
 		Color(el_col.r, el_col.g, el_col.b, 0.22), 9))
 	if bool(mon.get("rare", false)):
-		_meta_row.add_child(UiKit.make_rare_pill(9))
+		_meta_row.add_child(UiKit.make_rare_pill(10))
 
 	var max_hp := int(mon.get("maxHp", 1))
 	var hp := int(mon.get("hp", 0))
@@ -492,9 +492,9 @@ func _make_skill_card(row: Dictionary, mon_level: int, equipped_ids: Dictionary,
 
 	# 잠긴 스킬은 오른쪽 "Lv.X 해금"이 레벨을 보여주므로 왼쪽 레벨 표기는 생략한다.
 	if is_unlocked:
-		line.add_child(UiKit.make_label("Lv.%d" % unlock_level, 8, UiKit.COLOR_TEXT_MUTED))
+		line.add_child(UiKit.make_label("Lv.%d" % unlock_level, 10, UiKit.COLOR_TEXT_MUTED))
 
-	var name_label := UiKit.make_label(skill_name, 9, name_col)
+	var name_label := UiKit.make_label(skill_name, 10, name_col)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -507,10 +507,10 @@ func _make_skill_card(row: Dictionary, mon_level: int, equipped_ids: Dictionary,
 		var tag_bg := Color(tag_col.r, tag_col.g, tag_col.b, 0.14)
 		tag.add_theme_stylebox_override("panel", UiKit.style_box(tag_border, 1, 5, tag_bg, 3, 0))
 		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		tag.add_child(UiKit.make_label("보조", 8, tag_col))
+		tag.add_child(UiKit.make_label("보조", 10, tag_col))
 		line.add_child(tag)
 
-	line.add_child(UiKit.make_label(status_text, 8, status_col))
+	line.add_child(UiKit.make_label(status_text, 10, status_col))
 	UiKit.ignore_mouse_recursive(card)
 	return card
 
@@ -558,24 +558,24 @@ func _make_slot_card(slot: String, entry: Variant) -> PanelContainer:
 	top.add_theme_constant_override("separation", 4)
 	col.add_child(top)
 	top.add_child(UiKit.make_label(str(meta.get("icon", "[장비]")), 14, UiKit.COLOR_TEXT))
-	var head_label := UiKit.make_label(str(meta.get("label", slot)), 10, UiKit.COLOR_TEXT)
+	var head_label := UiKit.make_label(str(meta.get("label", slot)), 11, UiKit.COLOR_TEXT)
 	head_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(head_label)
 	if equipped:
-		top.add_child(UiKit.make_pill("[%s]" % grade, 9, grade_col, grade_col,
+		top.add_child(UiKit.make_pill("[%s]" % grade, 10, grade_col, grade_col,
 			Color(grade_col.r, grade_col.g, grade_col.b, 0.16), 8))
 	else:
-		top.add_child(UiKit.make_label("비어 있음", 9, UiKit.COLOR_TEXT_DIM))
+		top.add_child(UiKit.make_label("비어 있음", 10, UiKit.COLOR_TEXT_DIM))
 
 	if equipped:
-		var name_label := UiKit.make_label(str(item.get("name", meta.get("baseName", "하네스"))), 9, UiKit.COLOR_TEXT_MUTED)
+		var name_label := UiKit.make_label(str(item.get("name", meta.get("baseName", "하네스"))), 10, UiKit.COLOR_TEXT_MUTED)
 		name_label.clip_text = true
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_child(name_label)
-		col.add_child(UiKit.make_label(UiKit.harness_stats_text(item), 9, UiKit.COLOR_TEXT_MUTED))
+		col.add_child(UiKit.make_label(UiKit.harness_stats_text(item), 10, UiKit.COLOR_TEXT_MUTED))
 	else:
-		col.add_child(UiKit.make_label("장착된 장비 없음", 9, UiKit.COLOR_TEXT_DIM))
+		col.add_child(UiKit.make_label("장착된 장비 없음", 10, UiKit.COLOR_TEXT_DIM))
 
 	UiKit.ignore_mouse_recursive(card)
 	UiKit.set_hover_style(card, normal, hover)

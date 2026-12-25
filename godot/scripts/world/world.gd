@@ -1,7 +1,7 @@
 extends Node2D
 ## 월드 코어 — index.html 오버월드 탐험 이식.
 ##   · 결정적 144×96 타일맵(WorldMap, 기존 72×48의 4배 면적) 렌더링(카메라 가시 범위 컬링)
-##   · 코드 기반 걷기 모션(바운스·기울기·스쿼시/스트레치·발밑 흙먼지) — world_player.gd
+##   · 걷기 시트(앞·뒤·옆 8장)와 발밑 흙먼지 — world_player.gd
 ##   · WASD/방향키 + 터치 조이스틱 360° 이동, 충돌 슬라이딩(±0.28 타일 4점 판정)
 ##   · 18걸음마다 선두 신뢰도 +1, 구역 전환 토스트, 마을 발견(코어 근처/구역 진입)
 ##   · 건물 상호작용(A/Enter): 치유의 샘(+) · 상점($) · 감정소(A) · 거점 코어(B) · 표지판(!)
@@ -38,7 +38,7 @@ const MOVE_SPEED := 4.6           # tiles/sec (index.html)
 const PLAYER_HALF := 0.28         # 충돌 4점 반경 (tiles)
 const ENCOUNTER_CHANCE := 0.19
 const WALK_TRUST_INTERVAL := 18
-const CAMERA_ZOOM := 2.0
+const CAMERA_ZOOM := 2.5
 const BOSS_SPRITE_PX := 44.0
 const DEFAULT_RAID_COUNTDOWN := 32.0
 ## 자동 습격 진입 스위치 — false면 raid_countdown이 0이 되어도 defense_requested를 자동 발동하지 않는다.
@@ -88,6 +88,7 @@ var _party_scroll := 0
 var _free_pos := Vector2.ZERO
 var _dir := "down"
 var _moving := false
+var _walk_speed := 1.0  # 최고 속도 대비 비율(조이스틱을 민 정도)
 var _last_tile_key := ""
 var _last_zone := ""
 var _anim_t := 0.0
@@ -131,7 +132,7 @@ func _ready() -> void:
 	_player = WorldPlayerScript.new()
 	add_child(_player)
 	_player.position = _free_pos * TILE_SIZE
-	_player.update_visual(_dir, 0.0)
+	_player.face(_dir)
 
 	# ---- 월드 HUD + 메뉴 서랍 (Gear/UI 씬 그대로 마운트) ----
 	var hud_layer := CanvasLayer.new()
@@ -186,10 +187,10 @@ func _process(delta: float) -> void:
 	else:
 		_moving = false
 
-	# 플레이어 표시 — 코드 기반 걷기 모션(바운스 · 기울기 · 스쿼시/스트레치 · 발밑 흙먼지)
+	# 플레이어 표시 — 걷기 시트 + 발밑 흙먼지
 	_player.position = _free_pos * TILE_SIZE
 	var ground_tile := WorldMap.tile_at(_rows, GameState.tx, GameState.ty)
-	_player.update_motion(delta, _dir, _moving, ground_tile)
+	_player.update_motion(delta, _dir, _moving, ground_tile, _walk_speed)
 
 	# 부드러운 카메라 추적 + 0.5px 스냅(픽셀 아트 떨림 방지)
 	var target := _camera_target()
@@ -252,6 +253,7 @@ func _handle_movement(delta: float) -> void:
 	var mag := sqrt(vx * vx + vy * vy)
 	if mag > 0.08:
 		var clamped := minf(1.0, mag)
+		_walk_speed = clamped
 		var nx := (vx / mag) * clamped
 		var ny := (vy / mag) * clamped
 		var dx := nx * MOVE_SPEED * delta
@@ -448,15 +450,15 @@ func _open_boss_dialog(boss_id: String) -> void:
 	pill_row.add_child(_make_el_pill(str(GameData.get_species(int(boss["species"]))["el"]), 10))
 	var wins := int(GameState.boss_wins.get(boss_id, 0))
 	if wins > 0:
-		pill_row.add_child(UiKit.make_pill("%d번 이김" % wins, 10, UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, Color(0.98, 0.8, 0.08, 0.14), 8))
+		pill_row.add_child(UiKit.make_pill("%d번 이김" % wins, 11, UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, Color(0.98, 0.8, 0.08, 0.14), 8))
 	info.add_child(pill_row)
-	info.add_child(UiKit.make_label("부하 %d마리(Lv.%d)와 함께 싸워요." % [boss["minions"].size(), int(boss["minionLevel"])], 11, UiKit.COLOR_TEXT))
+	info.add_child(UiKit.make_label("부하 %d마리(Lv.%d)와 함께 싸워요." % [boss["minions"].size(), int(boss["minionLevel"])], 12, UiKit.COLOR_TEXT))
 	var gear_text := "%s등급 장비" % boss["grade"]
 	if float(boss["gearBonus"]) > 0.0:
 		gear_text += "(능력치 +%d%%)" % int(round(float(boss["gearBonus"]) * 100.0))
-	info.add_child(UiKit.make_label("보상: %s 1개 확정 · %dG" % [gear_text, int(boss["gold"])], 11, UiKit.COLOR_GOLD))
-	info.add_child(UiKit.make_label("이길 때마다 더 강해지고 보상도 좋아져요.", 9, UiKit.COLOR_TEXT_MUTED))
-	info.add_child(UiKit.make_label("별빛볼로 잡을 수 없고, 이기면 %d분 동안 쉬어요." % int(GameData.boss_rest_seconds / 60.0), 9, UiKit.COLOR_TEXT_MUTED))
+	info.add_child(UiKit.make_label("보상: %s 1개 확정 · %dG" % [gear_text, int(boss["gold"])], 12, UiKit.COLOR_GOLD))
+	info.add_child(UiKit.make_label("이길 때마다 더 강해지고 보상도 좋아져요.", 10, UiKit.COLOR_TEXT_MUTED))
+	info.add_child(UiKit.make_label("별빛볼로 잡을 수 없고, 이기면 %d분 동안 쉬어요." % int(GameData.boss_rest_seconds / 60.0), 10, UiKit.COLOR_TEXT_MUTED))
 	var go_btn := UiKit.make_button("도전하기", false, true)
 	go_btn.add_theme_font_size_override("font_size", 13)
 	go_btn.custom_minimum_size = Vector2(160.0, 34.0)
@@ -570,13 +572,13 @@ func _make_title_row(column: VBoxContainer, title_text: String, close_text: Stri
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(title)
 	var close_btn := UiKit.make_button(close_text)
-	close_btn.add_theme_font_size_override("font_size", 10)
+	close_btn.add_theme_font_size_override("font_size", 11)
 	close_btn.pressed.connect(_close_overlay)
 	title_row.add_child(close_btn)
 	return title_row
 
 
-func _make_el_pill(el_id: String, font_size: int = 9) -> PanelContainer:
+func _make_el_pill(el_id: String, font_size: int = 10) -> PanelContainer:
 	var info: Dictionary = GameData.get_element(el_id)
 	var col: Color = Color.from_string(str(info.get("color", "#7d8590")), UiKit.COLOR_TEXT_DIM)
 	return UiKit.make_pill(str(info.get("name", el_id)), font_size, col, col, Color(col.r, col.g, col.b, 0.22), 8)
@@ -656,7 +658,7 @@ func _open_equip_target_picker(slot: String) -> void:
 	var slot_meta: Dictionary = UiKit.slot_meta(slot)
 	var slot_label := str(slot_meta.get("label", slot))
 	_make_title_row(column, "누구에게 끼울까요?")
-	var hint := UiKit.make_label("%s 장비를 장착할 도트몬을 골라 주세요." % slot_label, 9, UiKit.COLOR_TEXT_MUTED)
+	var hint := UiKit.make_label("%s 장비를 장착할 도트몬을 골라 주세요." % slot_label, 10, UiKit.COLOR_TEXT_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(hint)
 
@@ -732,12 +734,12 @@ func _open_party_list(mode: String = "detail", slot: String = "") -> void:
 	if mode == "equip":
 		var slot_meta2: Dictionary = UiKit.slot_meta(slot)
 		hint_text = "이 몬스터의 %s 부위에 방금 고른 장비를 장착할 수 있어요." % str(slot_meta2.get("label", slot))
-	var hint := UiKit.make_label(hint_text, 9, UiKit.COLOR_TEXT_MUTED)
+	var hint := UiKit.make_label(hint_text, 10, UiKit.COLOR_TEXT_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(hint)
 
 	if GameState.party.is_empty():
-		var empty := UiKit.make_label("파티에 몬스터가 없어요.", 11, UiKit.COLOR_TEXT_MUTED)
+		var empty := UiKit.make_label("파티에 몬스터가 없어요.", 12, UiKit.COLOR_TEXT_MUTED)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.custom_minimum_size = Vector2(0, 120)
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -826,7 +828,7 @@ func _make_party_card(idx: int, mode: String, slot: String) -> PanelContainer:
 	top.add_theme_constant_override("separation", 4)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(top)
-	var name_label := UiKit.make_label("Lv.%d %s" % [int(mon.get("level", 1)), str(mon.get("name", "?"))], 11,
+	var name_label := UiKit.make_label("Lv.%d %s" % [int(mon.get("level", 1)), str(mon.get("name", "?"))], 12,
 		UiKit.COLOR_TEXT_DIM if dead else UiKit.COLOR_TEXT)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -835,16 +837,16 @@ func _make_party_card(idx: int, mode: String, slot: String) -> PanelContainer:
 	top.add_child(name_label)
 	top.add_child(_make_el_pill(el_id, 8))
 	if bool(mon.get("rare", false)):
-		top.add_child(UiKit.make_rare_pill(8))
+		top.add_child(UiKit.make_rare_pill(10))
 	if str(mon.get("job", "")) != "":
-		top.add_child(UiKit.make_pill("작업 중", 8, UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, Color(0.98, 0.8, 0.08, 0.14), 8))
+		top.add_child(UiKit.make_pill("작업 중", 10, UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, Color(0.98, 0.8, 0.08, 0.14), 8))
 	if BattleRules.can_evolve(mon):
-		top.add_child(UiKit.make_pill("진화 가능", 8, UiKit.COLOR_CYAN, UiKit.COLOR_CYAN, Color(0.22, 0.74, 0.97, 0.16), 8))
+		top.add_child(UiKit.make_pill("진화 가능", 10, UiKit.COLOR_CYAN, UiKit.COLOR_CYAN, Color(0.22, 0.74, 0.97, 0.16), 8))
 	if dead:
-		top.add_child(UiKit.make_pill("기절", 8, UiKit.COLOR_RED, UiKit.COLOR_RED, Color(0.97, 0.44, 0.44, 0.16), 8))
+		top.add_child(UiKit.make_pill("기절", 10, UiKit.COLOR_RED, UiKit.COLOR_RED, Color(0.97, 0.44, 0.44, 0.16), 8))
 
 	var hp_label := UiKit.make_label("%sHP %d / %d · 신뢰도 %d%s" % ["선두 · " if idx == 0 else "", hp, max_hp,
-		int(mon.get("trust", 0)), " · 잠금" if GameState.is_locked(mon) else ""], 9, UiKit.COLOR_TEXT_MUTED)
+		int(mon.get("trust", 0)), " · 잠금" if GameState.is_locked(mon) else ""], 10, UiKit.COLOR_TEXT_MUTED)
 	hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(hp_label)
 
@@ -875,7 +877,7 @@ func _open_shop() -> void:
 	var root: Control = shell["root"]
 	var column: VBoxContainer = shell["column"]
 	_make_title_row(column, "[상점] (%dG)" % GameState.gold, "나가기")
-	var hint := UiKit.make_label("아이템을 탭하면 바로 구매합니다. 별빛볼은 야생 전투에서 포획할 때 사용해요.", 9, UiKit.COLOR_TEXT_MUTED)
+	var hint := UiKit.make_label("아이템을 탭하면 바로 구매합니다. 별빛볼은 야생 전투에서 포획할 때 사용해요.", 10, UiKit.COLOR_TEXT_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(hint)
 
@@ -898,14 +900,14 @@ func _open_shop() -> void:
 		name_col.add_theme_constant_override("separation", 0)
 		name_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(name_col)
-		var name_label := UiKit.make_label("%s (보유 %d개)" % [str(item["name"]), int(GameState.bag.get(key, 0))], 11, UiKit.COLOR_TEXT)
+		var name_label := UiKit.make_label("%s (보유 %d개)" % [str(item["name"]), int(GameState.bag.get(key, 0))], 12, UiKit.COLOR_TEXT)
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_col.add_child(name_label)
-		var desc_label := UiKit.make_label(str(item["desc"]), 9, UiKit.COLOR_TEXT_DIM)
+		var desc_label := UiKit.make_label(str(item["desc"]), 10, UiKit.COLOR_TEXT_DIM)
 		desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_col.add_child(desc_label)
 
-		var price_label := UiKit.make_label("%dG" % price, 11, UiKit.COLOR_GOLD)
+		var price_label := UiKit.make_label("%dG" % price, 12, UiKit.COLOR_GOLD)
 		price_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		price_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(price_label)
@@ -939,12 +941,12 @@ func _open_appraiser() -> void:
 	var column: VBoxContainer = shell["column"]
 	_make_title_row(column, "[감정] 개체값 감정 (50G)", "나가기")
 	var hint := UiKit.make_label("숨은 개체값(생명력·공격력·방어력)을 50G에 밝혀요. 등급: 평균 25↑ S · 19↑ A · 12↑ B · 그 외 C",
-		9, UiKit.COLOR_TEXT_MUTED)
+		10, UiKit.COLOR_TEXT_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(hint)
 
 	if GameState.party.is_empty():
-		var empty := UiKit.make_label("감정할 몬스터가 없어요.", 11, UiKit.COLOR_TEXT_MUTED)
+		var empty := UiKit.make_label("감정할 몬스터가 없어요.", 12, UiKit.COLOR_TEXT_MUTED)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.custom_minimum_size = Vector2(0, 120)
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -979,17 +981,17 @@ func _open_appraiser() -> void:
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 1)
 		row.add_child(info)
-		info.add_child(UiKit.make_label("%s Lv.%d" % [str(mon.get("name", "?")), int(mon.get("level", 1))], 11, UiKit.COLOR_TEXT))
+		info.add_child(UiKit.make_label("%s Lv.%d" % [str(mon.get("name", "?")), int(mon.get("level", 1))], 12, UiKit.COLOR_TEXT))
 		if revealed:
 			var grade := BattleRules.iv_grade(iv)
 			info.add_child(UiKit.make_label("생명력 %d · 공격력 %d · 방어력 %d · %s급" % [int(iv.get("hp", 0)), int(iv.get("atk", 0)), int(iv.get("def", 0)), grade],
-				10, UiKit.COLOR_GOLD_SOFT))
-			row.add_child(UiKit.make_pill("감정 완료 (%s급)" % grade, 9, UiKit.COLOR_GOLD_SOFT, UiKit.COLOR_GOLD,
+				11, UiKit.COLOR_GOLD_SOFT))
+			row.add_child(UiKit.make_pill("감정 완료 (%s급)" % grade, 10, UiKit.COLOR_GOLD_SOFT, UiKit.COLOR_GOLD,
 				Color(0.98, 0.8, 0.08, 0.16), 8))
 		else:
-			info.add_child(UiKit.make_label("생명력 ??? · 공격력 ??? · 방어력 ???", 10, UiKit.COLOR_TEXT_DIM))
+			info.add_child(UiKit.make_label("생명력 ??? · 공격력 ??? · 방어력 ???", 11, UiKit.COLOR_TEXT_DIM))
 			var btn := UiKit.make_button("개체값 감정 (50G)", true)
-			btn.add_theme_font_size_override("font_size", 9)
+			btn.add_theme_font_size_override("font_size", 10)
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			var bound_idx := i
 			btn.pressed.connect(func() -> void: _appraise_party_mon(bound_idx))
@@ -1021,7 +1023,7 @@ func _open_bases_panel() -> void:
 	var column: VBoxContainer = shell["column"]
 	_make_title_row(column, "[거점] 현황 (%d/%d)" % [GameState.claimed_base_count(), GameData.town_count()])
 	var hint := UiKit.make_label("마을은 직접 모험해서 도착해야 해금됩니다! 방어 평가(S~C)가 높을수록 더 좋은 옵션의 하네스와 수호 도트몬을 받아요.",
-		9, UiKit.COLOR_TEXT_MUTED)
+		10, UiKit.COLOR_TEXT_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(hint)
 
@@ -1043,27 +1045,27 @@ func _open_bases_panel() -> void:
 		var status_text := "미탐험"
 		if disc:
 			status_text = "거점 활성" if on else "발견됨 (미활성)"
-		info.add_child(UiKit.make_label("%s  ·  %s" % [str(tw.get("name", tid)), status_text], 11,
+		info.add_child(UiKit.make_label("%s  ·  %s" % [str(tw.get("name", tid)), status_text], 12,
 			UiKit.COLOR_GOLD if on else (UiKit.COLOR_TEXT if disc else UiKit.COLOR_TEXT_DIM)))
 		if disc:
 			var wl: Array = tw.get("waveLv", [2, 4])
 			var wave_count := DefenseScript.wave_count(GameState.claimed_base_count())
-			info.add_child(UiKit.make_label("권장 Lv %d~%d · 웨이브 %d마리" % [int(wl[0]), int(wl[1]), wave_count], 9, UiKit.COLOR_TEXT_MUTED))
+			info.add_child(UiKit.make_label("권장 Lv %d~%d · 웨이브 %d마리" % [int(wl[0]), int(wl[1]), wave_count], 10, UiKit.COLOR_TEXT_MUTED))
 			var go_btn := UiKit.make_button("이동")
-			go_btn.add_theme_font_size_override("font_size", 9)
+			go_btn.add_theme_font_size_override("font_size", 10)
 			go_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			var bound_tid := tid
 			go_btn.pressed.connect(func() -> void: _teleport_to_town(bound_tid))
 			row.add_child(go_btn)
 			if on:
 				var def_btn := UiKit.make_button("습격 방어 시작", false, true)
-				def_btn.add_theme_font_size_override("font_size", 9)
+				def_btn.add_theme_font_size_override("font_size", 10)
 				def_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				def_btn.pressed.connect(func() -> void: _start_defense_from_panel(bound_tid))
 				row.add_child(def_btn)
 			else:
 				var claim_btn := UiKit.make_button("거점으로 삼기", true)
-				claim_btn.add_theme_font_size_override("font_size", 9)
+				claim_btn.add_theme_font_size_override("font_size", 10)
 				claim_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				claim_btn.pressed.connect(func() -> void: _claim_from_panel(bound_tid))
 				row.add_child(claim_btn)
@@ -1144,7 +1146,7 @@ func _setup_dialog() -> void:
 	v.add_theme_constant_override("separation", 4)
 	_dialog_panel.add_child(v)
 
-	_dialog_label = UiKit.make_label("", 11, UiKit.COLOR_TEXT)
+	_dialog_label = UiKit.make_label("", 12, UiKit.COLOR_TEXT)
 	_dialog_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dialog_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dialog_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1154,7 +1156,7 @@ func _setup_dialog() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_END
 	v.add_child(row)
 	var next_btn := UiKit.make_button("계속 ▼", true)
-	next_btn.add_theme_font_size_override("font_size", 10)
+	next_btn.add_theme_font_size_override("font_size", 11)
 	next_btn.pressed.connect(_advance_dialog)
 	row.add_child(next_btn)
 

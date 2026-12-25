@@ -54,7 +54,7 @@ func _build() -> void:
 	var subtitle := Label.new()
 	subtitle.text = ("공통 그레이스케일 레이어 × 종별 앵커 × 등급 팔레트 틴팅 · "
 		+ "m5 장갑 / m7 다리는 visible:false · 좌우 반전은 부모 scale.x = -1")
-	subtitle.add_theme_font_size_override("font_size", 10)
+	subtitle.add_theme_font_size_override("font_size", 11)
 	subtitle.add_theme_color_override("font_color", Color("#96aca4"))
 	column.add_child(subtitle)
 
@@ -65,7 +65,7 @@ func _build() -> void:
 	var corner := Label.new()
 	corner.custom_minimum_size = Vector2(ROW_LABEL_WIDTH, 0)
 	corner.text = "종족"
-	corner.add_theme_font_size_override("font_size", 11)
+	corner.add_theme_font_size_override("font_size", 12)
 	corner.add_theme_color_override("font_color", Color("#b9c7c2"))
 	header.add_child(corner)
 	for grade in GRADES:
@@ -94,7 +94,7 @@ func _build() -> void:
 		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var species_name := str(GameData.get_species(species_id).get("name", "?"))
 		name_label.text = "#%d %s" % [species_id, species_name]
-		name_label.add_theme_font_size_override("font_size", 11)
+		name_label.add_theme_font_size_override("font_size", 12)
 		name_label.add_theme_color_override("font_color", Color("#e9f4ee"))
 		row.add_child(name_label)
 
@@ -136,7 +136,7 @@ func _build_cell(species_id: int, grade: String, rig_scene: PackedScene) -> Cont
 	caption.size = Vector2(CELL_SIZE.x, 8 + 10)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.text = grade
-	caption.add_theme_font_size_override("font_size", 9)
+	caption.add_theme_font_size_override("font_size", 10)
 	caption.add_theme_color_override("font_color", _grade_color(grade))
 	cell.add_child(caption)
 	return cell

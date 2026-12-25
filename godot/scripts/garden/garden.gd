@@ -128,7 +128,7 @@ func _build_station(id: String) -> void:
 		sprite.position = Vector2(4.0, 22.0)
 		sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(sprite)
-	var title := UiKit.make_label(_station_name(id), 11, UiKit.COLOR_TEXT)
+	var title := UiKit.make_label(_station_name(id), 12, UiKit.COLOR_TEXT)
 	title.position = Vector2(6.0, 2.0)
 	title.add_theme_constant_override("outline_size", 4)
 	title.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.07, 0.9))
@@ -167,14 +167,14 @@ func _build_top_bar() -> void:
 	row.add_child(UiKit.make_label("정원", 14, UiKit.COLOR_GOLD))
 	for id in GameState.garden["stock"]:
 		var cell := HBoxContainer.new()
-		cell.add_child(UiKit.make_label(GardenRules.resource_name(id), 10, UiKit.COLOR_TEXT_MUTED))
-		var label := UiKit.make_label("0", 11)
+		cell.add_child(UiKit.make_label(GardenRules.resource_name(id), 11, UiKit.COLOR_TEXT_MUTED))
+		var label := UiKit.make_label("0", 12)
 		cell.add_child(label)
 		row.add_child(cell)
 		_stock_labels[id] = label
-	_gold_label = UiKit.make_label("", 11, UiKit.COLOR_GOLD_SOFT)
+	_gold_label = UiKit.make_label("", 12, UiKit.COLOR_GOLD_SOFT)
 	row.add_child(_gold_label)
-	_notice = UiKit.make_label("", 9, UiKit.COLOR_CYAN_SOFT)
+	_notice = UiKit.make_label("", 10, UiKit.COLOR_CYAN_SOFT)
 	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_notice.clip_text = true
 	row.add_child(_notice)
@@ -259,8 +259,8 @@ func _fill_worker_panel() -> void:
 		info += " · 1개당 %s %d" % [GardenRules.resource_name(id), int(fac["input"][id])]
 	for id in fac.get("keep", {}):
 		info += " (%d개는 남겨요)" % int(fac["keep"][id])
-	_panel_box.add_child(UiKit.make_label(info, 9, UiKit.COLOR_TEXT_MUTED))
-	_panel_box.add_child(UiKit.make_label("%s 속성이 2배 빨라요. 탭해서 배정/해제" % str(GameData.get_element(str(fac["el"]))["name"]), 9, UiKit.COLOR_CYAN_SOFT))
+	_panel_box.add_child(UiKit.make_label(info, 10, UiKit.COLOR_TEXT_MUTED))
+	_panel_box.add_child(UiKit.make_label("%s 속성이 2배 빨라요. 탭해서 배정/해제" % str(GameData.get_element(str(fac["el"]))["name"]), 10, UiKit.COLOR_CYAN_SOFT))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -290,11 +290,11 @@ func _make_mon_row(idx: int) -> PanelContainer:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 0)
 	row.add_child(col)
-	col.add_child(UiKit.make_label("%s Lv.%d" % [str(mon.get("name", "?")), int(mon.get("level", 1))], 10))
+	col.add_child(UiKit.make_label("%s Lv.%d" % [str(mon.get("name", "?")), int(mon.get("level", 1))], 11))
 	var el := str(GameData.get_species(int(mon.get("speciesId", 1))).get("el", ""))
 	var fits := el == str(GardenRules.facility(_selected)["el"])
 	col.add_child(UiKit.make_label("%d초에 1개%s" % [int(round(GardenRules.unit_seconds(mon, _selected))), " · 적성" if fits else ""],
-		9, UiKit.COLOR_GREEN if fits else UiKit.COLOR_TEXT_DIM))
+		10, UiKit.COLOR_GREEN if fits else UiKit.COLOR_TEXT_DIM))
 	var status := "대기"
 	var status_col: Color = UiKit.COLOR_TEXT_DIM
 	if job != "":
@@ -303,14 +303,14 @@ func _make_mon_row(idx: int) -> PanelContainer:
 	elif int(mon.get("hp", 0)) <= 0:
 		status = "기절"
 		status_col = UiKit.COLOR_RED
-	row.add_child(UiKit.make_label(status, 9, status_col))
+	row.add_child(UiKit.make_label(status, 10, status_col))
 	UiKit.ignore_mouse_recursive(card)
 	UiKit.attach_click(card, _toggle_worker.bind(idx))
 	return card
 
 
 func _fill_craft_panel() -> void:
-	_panel_box.add_child(UiKit.make_label("부위를 고르고 등급을 눌러 제작해요.", 9, UiKit.COLOR_TEXT_MUTED))
+	_panel_box.add_child(UiKit.make_label("부위를 고르고 등급을 눌러 제작해요.", 10, UiKit.COLOR_TEXT_MUTED))
 	var slots := HBoxContainer.new()
 	_panel_box.add_child(slots)
 	for slot in GameState.HARNESS_SLOT_ORDER:
@@ -329,7 +329,7 @@ func _fill_craft_panel() -> void:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 1)
 		row.add_child(col)
-		col.add_child(UiKit.make_label("%s등급" % grade, 11, UiKit.grade_color(grade)))
+		col.add_child(UiKit.make_label("%s등급" % grade, 12, UiKit.grade_color(grade)))
 		var parts: Array[String] = []
 		var affordable := GameState.gold >= int(recipe["gold"])
 		for id in recipe["materials"]:
@@ -338,11 +338,11 @@ func _fill_craft_panel() -> void:
 			affordable = affordable and have >= need
 			parts.append("%s %d/%d" % [GardenRules.resource_name(id), have, need])
 		parts.append("%dG" % int(recipe["gold"]))
-		col.add_child(UiKit.make_label(" · ".join(parts), 9, UiKit.COLOR_TEXT_MUTED if affordable else UiKit.COLOR_TEXT_DIM))
+		col.add_child(UiKit.make_label(" · ".join(parts), 10, UiKit.COLOR_TEXT_MUTED if affordable else UiKit.COLOR_TEXT_DIM))
 		var btn := UiKit.make_button("제작", affordable)
 		btn.pressed.connect(_craft_selected.bind(grade))
 		row.add_child(btn)
-	_panel_box.add_child(UiKit.make_label("S등급은 습격 방어 보상으로만 얻을 수 있어요.", 9, UiKit.COLOR_TEXT_DIM))
+	_panel_box.add_child(UiKit.make_label("S등급은 습격 방어 보상으로만 얻을 수 있어요.", 10, UiKit.COLOR_TEXT_DIM))
 
 
 # ---- 입력 ----

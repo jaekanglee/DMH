@@ -32,7 +32,9 @@ const UiKit := preload("res://scripts/ui/ui_style.gd")
 const BG_PATH := "res://assets/sprites/battle_bg.png"
 const STAGE_X_SCALE := 4.2
 ## 세로 간격 — PR #11(1.2)에서 소폭 확보해 앞열 유닛과 뒷열 유닛의 HP바가 서로의 머리 위에 겹치지 않게 했다.
+## 세로가 짧은 폰 화면에서는 안전 영역에 들어가도록 더 좁힌다(유닛이 좌우로 엇갈려 서서 겹치지 않는다).
 const STAGE_Y_SCALE := 1.32
+const STAGE_Y_RANGE := 48.0
 ## 세로 위치는 안전 영역 중앙 기준으로 자동 계산한 뒤 이 값만큼 아래로 미세 이동한다.
 const STAGE_Y_OFFSET := 0.0
 ## 유닛 발밑/머리 위 마커 여백(로컬 px) — 5v5 전체가 들어오도록 UNIT_SCALE과 함께 축소.
@@ -41,9 +43,10 @@ const BOSS_SCALE := 0.95
 const UNIT_HP_OFFSET_Y := -34.0
 const UNIT_SHADOW_Y := 20.0
 const UNIT_RING_RADIUS := Vector2(15.0, 5.0)
-## 세로 안전 영역: 상단 6턴 순서 바(CenterContainer offset_bottom 54) + 여백 8 ~ 하단 도크 상단(-134) - 여백 8
+## 세로 안전 영역: 상단 6턴 순서 바(CenterContainer offset_bottom 54) + 여백 8 ~ 하단 도크 상단 - 여백 8
 const STAGE_SAFE_TOP := 62.0
-const STAGE_DOCK_GAP := 142.0
+const DOCK_HEIGHT := 120.0
+const STAGE_DOCK_GAP := DOCK_HEIGHT + 8.0
 const ENEMY_FIRST_DELAY := 0.42
 ## 1x 배속의 연출 속도. 프리셋 시간(초) 그대로면 눈으로 따라가기 어려워 절반으로 늦춘다(2x가 프리셋 속도).
 const BASE_PACE := 0.5
@@ -190,7 +193,7 @@ func _el_color(el_id: String) -> Color:
 	return Color.from_string(str(info.get("color", "#7d8590")), UiKit.COLOR_TEXT_DIM)
 
 
-func _el_pill(el_id: String, font_size: int = 8) -> PanelContainer:
+func _el_pill(el_id: String, font_size: int = 10) -> PanelContainer:
 	var info: Dictionary = GameData.get_element(el_id)
 	var col: Color = Color.from_string(str(info.get("color", "#7d8590")), UiKit.COLOR_TEXT_DIM)
 	return UiKit.make_pill(str(info.get("name", el_id)), font_size, col, col, Color(col.r, col.g, col.b, 0.22), 8)
@@ -204,7 +207,7 @@ func _stage_pos(side: String, idx: int, count: int, formation_slot: int = -1) ->
 static func stage_slot_position(side: String, idx: int, count: int, viewport_size: Vector2, formation_slot: int = -1) -> Vector2:
 	## 뷰포트 폭이 넓은 기기(aspect=expand)에서도 스테이지가 씬 중앙에 오도록 뷰포트 폭을 쓴다.
 	## 세로는 유닛 전체 실루엣(머리 위 ▼ 화살표 윗끝 ~ 발밑 이중 링 아랫끝)이
-	## 상단 6턴 순서 바(하단 54) 아래 ~ 하단 도크(상단 = 높이-134) 위 안전 영역 안에 들어오도록 블록을 중앙 정렬한다.
+	## 상단 6턴 순서 바(하단 54) 아래 ~ 하단 도크위 안전 영역 안에 들어오도록 블록을 중앙 정렬한다.
 	## formation_slot(0~4)을 주면 앞열(0·1)/후열(2~4) 편성 슬롯 좌표를 쓴다 — 아군은 앞열이 적 쪽(오른쪽),
 	## 적군은 좌우 반전해 앞열이 아군 쪽(왼쪽)에 선다.
 	var lp: Vector2
@@ -227,7 +230,8 @@ static func stage_slot_position(side: String, idx: int, count: int, viewport_siz
 	var band_top := STAGE_SAFE_TOP
 	var band_bottom := viewport_size.y - STAGE_DOCK_GAP
 	var anchor_y := (band_top + band_bottom) * 0.5 + STAGE_Y_OFFSET - (bottom_ext + top_ext) * 0.5
-	return Vector2(center_x + (lp.x - 80.0) * STAGE_X_SCALE, anchor_y + (lp.y - y_mid) * STAGE_Y_SCALE)
+	var y_scale := minf(STAGE_Y_SCALE, (band_bottom - band_top - (bottom_ext - top_ext)) / STAGE_Y_RANGE)
+	return Vector2(center_x + (lp.x - 80.0) * STAGE_X_SCALE, anchor_y + (lp.y - y_mid) * y_scale)
 
 
 # ---- 전투 시작 ----
@@ -1504,7 +1508,7 @@ func _build_deploy_ui() -> void:
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(title)
 	var run_btn := UiKit.make_button("도망")
-	run_btn.add_theme_font_size_override("font_size", 10)
+	run_btn.add_theme_font_size_override("font_size", 11)
 	run_btn.pressed.connect(_flee)
 	title_row.add_child(run_btn)
 
@@ -1521,7 +1525,7 @@ func _build_deploy_ui() -> void:
 	var left_col := VBoxContainer.new()
 	left_col.add_theme_constant_override("separation", 4)
 	left.add_child(left_col)
-	left_col.add_child(UiKit.make_label("출현 적군 (%d마리)" % enemies.size(), 10, Color("#fca5a5")))
+	left_col.add_child(UiKit.make_label("출현 적군 (%d마리)" % enemies.size(), 11, Color("#fca5a5")))
 	var e_grid := GridContainer.new()
 	e_grid.columns = 3
 	e_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1539,7 +1543,7 @@ func _build_deploy_ui() -> void:
 	var right_col := VBoxContainer.new()
 	right_col.add_theme_constant_override("separation", 3)
 	right.add_child(right_col)
-	right_col.add_child(UiKit.make_label("출전 편성 (%d/5 · 도트몬 탭=출전/해제 · 슬롯 탭=빼기)" % _filled_slot_count(), 9, UiKit.COLOR_GOLD_SOFT))
+	right_col.add_child(UiKit.make_label("출전 편성 (%d/5 · 도트몬 탭=출전/해제 · 슬롯 탭=빼기)" % _filled_slot_count(), 10, UiKit.COLOR_GOLD_SOFT))
 
 	var form_box := VBoxContainer.new()
 	form_box.name = "FormationBox"
@@ -1560,7 +1564,7 @@ func _build_deploy_ui() -> void:
 	for slot in [2, 3, 4]:
 		back_row.add_child(_make_formation_slot_card(slot))
 
-	right_col.add_child(UiKit.make_label("보유 도트몬 (%d마리 · 탭해서 출전/해제)" % GameState.party.size(), 9, UiKit.COLOR_TEXT_MUTED))
+	right_col.add_child(UiKit.make_label("보유 도트몬 (%d마리 · 탭해서 출전/해제)" % GameState.party.size(), 10, UiKit.COLOR_TEXT_MUTED))
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1582,7 +1586,7 @@ func _build_deploy_ui() -> void:
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 8)
 	column.add_child(bottom)
-	var tip := UiKit.make_label("탱커=앞열 / 원딜·서포터=후열 추천 · 어떤 조합이든 출전 가능!", 9, UiKit.COLOR_TEXT_DIM)
+	var tip := UiKit.make_label("탱커=앞열 / 원딜·서포터=후열 추천 · 어떤 조합이든 출전 가능!", 10, UiKit.COLOR_TEXT_DIM)
 	tip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bottom.add_child(tip)
@@ -1598,13 +1602,13 @@ func _role_color(role: String) -> Color:
 	return ROLE_COLORS.get(role, ROLE_COLORS[BattleRules.ROLE_DEFAULT])
 
 
-func _role_pill(role: String, font_size: int = 7) -> PanelContainer:
+func _role_pill(role: String, font_size: int = 9) -> PanelContainer:
 	## 역할 배지: 탱커(블루/틸) · 원딜(앰버/오렌지) · 서포터(그린)
 	var col := _role_color(role)
 	return UiKit.make_pill(BattleRules.role_label(role), font_size, col.lerp(Color.WHITE, 0.3), col, Color(col.r, col.g, col.b, 0.22), 7)
 
 
-func _role_short_pill(role: String, font_size: int = 7) -> PanelContainer:
+func _role_short_pill(role: String, font_size: int = 9) -> PanelContainer:
 	var col := _role_color(role)
 	return UiKit.make_pill(BattleRules.role_short_label(role), font_size, col.lerp(Color.WHITE, 0.3), col, Color(col.r, col.g, col.b, 0.22), 6)
 
@@ -1612,8 +1616,8 @@ func _role_short_pill(role: String, font_size: int = 7) -> PanelContainer:
 func _make_formation_head(title: String, hint: String, role: String) -> HBoxContainer:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 4)
-	head.add_child(UiKit.make_label(title, 8, _role_color(role)))
-	var hint_label := UiKit.make_label(hint, 7, UiKit.COLOR_TEXT_DIM)
+	head.add_child(UiKit.make_label(title, 10, _role_color(role)))
+	var hint_label := UiKit.make_label(hint, 9, UiKit.COLOR_TEXT_DIM)
 	hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	head.add_child(hint_label)
@@ -1649,10 +1653,10 @@ func _make_formation_slot_card(slot: int) -> PanelContainer:
 		empty.add_theme_constant_override("separation", 0)
 		empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(empty)
-		var e1 := UiKit.make_label("빈 슬롯", 8, UiKit.COLOR_TEXT_DIM)
+		var e1 := UiKit.make_label("빈 슬롯", 10, UiKit.COLOR_TEXT_DIM)
 		e1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.add_child(e1)
-		var e2 := UiKit.make_label("탱커 추천" if row == BattleRules.ROW_FRONT else "원딜·서포터 추천", 7, Color(row_col.r, row_col.g, row_col.b, 0.8))
+		var e2 := UiKit.make_label("탱커 추천" if row == BattleRules.ROW_FRONT else "원딜·서포터 추천", 9, Color(row_col.r, row_col.g, row_col.b, 0.8))
 		e2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.add_child(e2)
 	else:
@@ -1668,7 +1672,7 @@ func _make_formation_slot_card(slot: int) -> PanelContainer:
 		info.add_theme_constant_override("separation", 0)
 		info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row_box.add_child(info)
-		var name_label := UiKit.make_label(str(mon.get("name", "?")), 8, UiKit.COLOR_TEXT)
+		var name_label := UiKit.make_label(str(mon.get("name", "?")), 10, UiKit.COLOR_TEXT)
 		name_label.clip_text = true
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1679,12 +1683,12 @@ func _make_formation_slot_card(slot: int) -> PanelContainer:
 		info.add_child(tag_row)
 		tag_row.add_child(_role_pill(role, 7))
 		if matched:
-			var ok := UiKit.make_label("포지션 일치", 7, UiKit.COLOR_GREEN)
+			var ok := UiKit.make_label("포지션 일치", 9, UiKit.COLOR_GREEN)
 			ok.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			tag_row.add_child(ok)
 		else:
 			var pref_text := "앞열" if BattleRules.preferred_row(role) == BattleRules.ROW_FRONT else "후열"
-			var warn := UiKit.make_label("추천:%s" % pref_text, 7, Color("#f59e0b"))
+			var warn := UiKit.make_label("추천:%s" % pref_text, 9, Color("#f59e0b"))
 			warn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			tag_row.add_child(warn)
 
@@ -1720,20 +1724,20 @@ func _make_enemy_mini_card(mon: Dictionary) -> PanelContainer:
 	var center := CenterContainer.new()
 	col.add_child(center)
 	center.add_child(_sprite_rect(mon, 30.0))
-	var name_label := UiKit.make_label(str(mon.get("name", "?")), 9, UiKit.COLOR_TEXT)
+	var name_label := UiKit.make_label(str(mon.get("name", "?")), 10, UiKit.COLOR_TEXT)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(name_label)
-	var meta := UiKit.make_label("Lv.%d" % int(mon.get("level", 1)), 8, UiKit.COLOR_TEXT_MUTED)
+	var meta := UiKit.make_label("Lv.%d" % int(mon.get("level", 1)), 10, UiKit.COLOR_TEXT_MUTED)
 	meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(meta)
 	var pill_row := HBoxContainer.new()
 	pill_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	pill_row.add_theme_constant_override("separation", 2)
 	col.add_child(pill_row)
-	pill_row.add_child(_role_short_pill(role, 7))
-	pill_row.add_child(_el_pill(el_id, 7))
+	pill_row.add_child(_role_short_pill(role, 9))
+	pill_row.add_child(_el_pill(el_id, 9))
 	if bool(mon.get("rare", false)):
-		col.add_child(UiKit.make_rare_pill(7))
+		col.add_child(UiKit.make_rare_pill(9))
 	return card
 
 
@@ -1771,14 +1775,14 @@ func _make_deploy_party_card(party_idx: int) -> PanelContainer:
 	top.add_theme_constant_override("separation", 3)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(top)
-	var name_label := UiKit.make_label(str(mon.get("name", "?")), 9, UiKit.COLOR_TEXT)
+	var name_label := UiKit.make_label(str(mon.get("name", "?")), 10, UiKit.COLOR_TEXT)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(name_label)
-	top.add_child(_role_short_pill(role, 7))
-	top.add_child(_el_pill(el_id, 7))
+	top.add_child(_role_short_pill(role, 9))
+	top.add_child(_el_pill(el_id, 9))
 	var hp := int(mon.get("hp", 0))
 	var max_hp := maxi(1, int(mon.get("maxHp", 1)))
 	var ratio := float(hp) / float(max_hp)
@@ -1796,7 +1800,7 @@ func _make_deploy_party_card(party_idx: int) -> PanelContainer:
 
 func _level_hp_label(mon: Dictionary) -> Label:
 	## 이름 옆에 두면 긴 이름에서 레벨이 잘려, HP바 아래에 따로 적는다.
-	return UiKit.make_label("Lv.%d · HP %d/%d" % [int(mon.get("level", 1)), int(mon.get("hp", 0)), int(mon.get("maxHp", 1))], 8, UiKit.COLOR_TEXT_MUTED)
+	return UiKit.make_label("Lv.%d · HP %d/%d" % [int(mon.get("level", 1)), int(mon.get("hp", 0)), int(mon.get("maxHp", 1))], 10, UiKit.COLOR_TEXT_MUTED)
 
 
 func _toggle_pick(party_idx: int) -> void:
@@ -1860,7 +1864,7 @@ func _build_combat_ui() -> void:
 	var chip := _make_skin_panel(UiKit.COLOR_BORDER_FAINT, Color(0.063, 0.086, 0.11, 0.72))
 	chip.position = Vector2(8.0, 6.0)
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var chip_label := UiKit.make_label("%s · 적 %d마리 생존" % ["야생 전투" if boss_id == "" else "보스전", living_e], 10, UiKit.COLOR_TEXT)
+	var chip_label := UiKit.make_label("%s · 적 %d마리 생존" % ["야생 전투" if boss_id == "" else "보스전", living_e], 11, UiKit.COLOR_TEXT)
 	chip.add_child(chip_label)
 	_ui_root.add_child(chip)
 
@@ -1876,7 +1880,7 @@ func _build_combat_ui() -> void:
 	dock.anchor_bottom = 1.0
 	dock.offset_left = 8.0
 	dock.offset_right = -8.0
-	dock.offset_top = -134.0
+	dock.offset_top = -DOCK_HEIGHT
 	dock.offset_bottom = -4.0
 
 	var column := VBoxContainer.new()
@@ -1887,7 +1891,7 @@ func _build_combat_ui() -> void:
 	var gauge_row := HBoxContainer.new()
 	gauge_row.add_theme_constant_override("separation", 5)
 	column.add_child(gauge_row)
-	_gauge_label = UiKit.make_label("%d%%" % int(round(party_gauge)), 10, UiKit.COLOR_GOLD)
+	_gauge_label = UiKit.make_label("%d%%" % int(round(party_gauge)), 11, UiKit.COLOR_GOLD)
 	_gauge_label.custom_minimum_size = Vector2(42, 0)
 	gauge_row.add_child(_gauge_label)
 	_gauge_bar = UiKit.make_bar(party_gauge, _gauge_max(), UiKit.COLOR_GOLD, 8.0)
@@ -1895,17 +1899,17 @@ func _build_combat_ui() -> void:
 	_gauge_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gauge_row.add_child(_gauge_bar)
 	var ult_btn := UiKit.make_button("궁극기", true)
-	ult_btn.add_theme_font_size_override("font_size", 10)
+	ult_btn.add_theme_font_size_override("font_size", 11)
 	ult_btn.disabled = party_gauge < _gauge_max() or turn_side != "player" or phase != "combat"
 	ult_btn.pressed.connect(_enter_ult_select)
 	gauge_row.add_child(ult_btn)
 	var speed_btn := UiKit.make_button("%dx" % speed)
-	speed_btn.add_theme_font_size_override("font_size", 10)
+	speed_btn.add_theme_font_size_override("font_size", 11)
 	speed_btn.pressed.connect(_toggle_speed)
 	gauge_row.add_child(speed_btn)
 	var ball_btn := UiKit.make_button("볼(%d)" % int(GameState.bag.get("ball", 0)))
 	ball_btn.name = "BallButton"
-	ball_btn.add_theme_font_size_override("font_size", 10)
+	ball_btn.add_theme_font_size_override("font_size", 11)
 	var can_ball := false
 	if not finished and int(GameState.bag.get("ball", 0)) > 0:
 		if phase == "ball_select":
@@ -1916,7 +1920,7 @@ func _build_combat_ui() -> void:
 	ball_btn.pressed.connect(_on_ball_button_pressed)
 	gauge_row.add_child(ball_btn)
 	var run_btn := UiKit.make_button("도망")
-	run_btn.add_theme_font_size_override("font_size", 10)
+	run_btn.add_theme_font_size_override("font_size", 11)
 	run_btn.pressed.connect(_flee)
 	gauge_row.add_child(run_btn)
 
@@ -1956,14 +1960,14 @@ func _build_ball_select_ui() -> void:
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(row)
-	var guide := UiKit.make_label("포획할 적을 선택하세요", 10, UiKit.COLOR_TEXT)
+	var guide := UiKit.make_label("포획할 적을 선택하세요", 11, UiKit.COLOR_TEXT)
 	guide.name = "BallSelectGuide"
 	guide.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(guide)
 	var cancel_btn := UiKit.make_button("취소")
 	cancel_btn.name = "BallCancelButton"
-	cancel_btn.add_theme_font_size_override("font_size", 9)
+	cancel_btn.add_theme_font_size_override("font_size", 10)
 	cancel_btn.custom_minimum_size = Vector2(46, 22)
 	cancel_btn.pressed.connect(_cancel_ball_select)
 	row.add_child(cancel_btn)
@@ -1990,14 +1994,14 @@ func _build_skill_target_ui() -> void:
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(row)
-	var guide := UiKit.make_label("「%s」 대상 선택" % sk_name, 10, UiKit.COLOR_TEXT)
+	var guide := UiKit.make_label("「%s」 대상 선택" % sk_name, 11, UiKit.COLOR_TEXT)
 	guide.name = "SkillTargetGuide"
 	guide.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(guide)
 	var cancel_btn := UiKit.make_button("취소")
 	cancel_btn.name = "SkillCancelButton"
-	cancel_btn.add_theme_font_size_override("font_size", 9)
+	cancel_btn.add_theme_font_size_override("font_size", 10)
 	cancel_btn.custom_minimum_size = Vector2(46, 22)
 	cancel_btn.pressed.connect(_cancel_skill_target)
 	row.add_child(cancel_btn)
@@ -2062,7 +2066,7 @@ func _make_ally_card(i: int) -> PanelContainer:
 	var is_turn: bool = not dead and current_side == "ally" and i == current_idx and (phase == "combat" or phase == "ult_select" or phase == "ball_select" or phase == "skill_target")
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(0, 44)
+	card.custom_minimum_size = Vector2(0, 36)
 	var border: Color = UiKit.COLOR_GOLD if is_turn else (UiKit.COLOR_BORDER_FAINT if dead else UiKit.COLOR_BORDER_SOFT)
 	var bg: Color = Color(0.98, 0.8, 0.08, 0.30) if is_turn else UiKit.COLOR_CARD_BG
 	var normal := UiKit.style_box(border, 3 if is_turn else 1, 9, bg, 5, 3)
@@ -2082,15 +2086,15 @@ func _make_ally_card(i: int) -> PanelContainer:
 	top.add_theme_constant_override("separation", 3)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(top)
-	var name_label := UiKit.make_label("%s%s" % ["▶ " if is_turn else "", str(mon.get("name", "?"))], 9,
+	var name_label := UiKit.make_label("%s%s" % ["▶" if is_turn else "", str(mon.get("name", "?"))], 10,
 		UiKit.COLOR_GOLD_SOFT if is_turn else (UiKit.COLOR_TEXT_DIM if dead else UiKit.COLOR_TEXT))
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(name_label)
-	top.add_child(_role_short_pill(str(a.get("role", BattleRules.get_role(mon))), 7))
-	top.add_child(_el_pill(el_id, 7))
+	top.add_child(_role_short_pill(str(a.get("role", BattleRules.get_role(mon))), 9))
+	top.add_child(_el_pill(el_id, 9))
 	var hp := int(mon.get("hp", 0))
 	var max_hp := maxi(1, int(mon.get("maxHp", 1)))
 	var ratio := float(hp) / float(max_hp)
@@ -2098,9 +2102,11 @@ func _make_ally_card(i: int) -> PanelContainer:
 	if dead:
 		bar_col = Color(0.35, 0.35, 0.35, 0.8)
 	v.add_child(UiKit.make_bar(float(hp), float(max_hp), bar_col, 4.0))
-	v.add_child(_level_hp_label(mon))
+	var info := HBoxContainer.new()
+	v.add_child(info)
+	info.add_child(_level_hp_label(mon))
 	if int(a.get("shield", 0)) > 0 and not dead:
-		v.add_child(UiKit.make_label("보호 %d" % int(a["shield"]), 8, UiKit.COLOR_CYAN_SOFT))
+		info.add_child(UiKit.make_label("보호 %d" % int(a["shield"]), 10, UiKit.COLOR_CYAN_SOFT))
 
 	UiKit.ignore_mouse_recursive(card)
 	if is_turn:
@@ -2143,7 +2149,7 @@ func _make_skill_button(sk_id: String, ally: Dictionary) -> Button:
 		var bound_id := sk_id
 		btn.pressed.connect(func() -> void: _on_skill_button_pressed(bound_id))
 
-	var name_label := UiKit.make_label(str(sk.get("name", sk_id)), 10, UiKit.COLOR_TEXT if ready else UiKit.COLOR_TEXT_DIM)
+	var name_label := UiKit.make_label(str(sk.get("name", sk_id)), 11, UiKit.COLOR_TEXT if ready else UiKit.COLOR_TEXT_DIM)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2163,7 +2169,7 @@ func _make_skill_button(sk_id: String, ally: Dictionary) -> Button:
 	var target_text := "범위" if kind == "aoe" else "단일"
 	if sk.has("effect"):
 		target_text = "전체" if kind == "aoe" else "동료"
-	var sub_label := UiKit.make_label("%s · %s · %s" % [target_text, BattleRules.skill_power_text(sk), cd_text], 7,
+	var sub_label := UiKit.make_label("%s · %s · %s" % [target_text, BattleRules.skill_power_text(sk), cd_text], 9,
 		UiKit.COLOR_GOLD_SOFT if ready else UiKit.COLOR_TEXT_DIM)
 	sub_label.name = "Sub"
 	sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2244,7 +2250,7 @@ func _build_ult_select_ui() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
 	var back_btn := UiKit.make_button("취소")
-	back_btn.add_theme_font_size_override("font_size", 10)
+	back_btn.add_theme_font_size_override("font_size", 11)
 	back_btn.pressed.connect(_cancel_ult_select)
 	title_row.add_child(back_btn)
 
@@ -2257,7 +2263,7 @@ func _build_ult_select_ui() -> void:
 	if not sel_mons.is_empty():
 		var ult := BattleRules.resolve_fusion_ult(sel_mons)
 		preview_text = "예상 발동: %s (위력 ×%.2f)" % [str(ult.get("name", "")), float(ult.get("mult", 1.0))]
-	var preview := UiKit.make_label(preview_text, 10, UiKit.COLOR_GOLD_SOFT)
+	var preview := UiKit.make_label(preview_text, 11, UiKit.COLOR_GOLD_SOFT)
 	column.add_child(preview)
 
 	var cards_row := HBoxContainer.new()
@@ -2272,7 +2278,7 @@ func _build_ult_select_ui() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 34)
-		b.add_theme_font_size_override("font_size", 10)
+		b.add_theme_font_size_override("font_size", 11)
 		b.text = "%s%s" % ["▶ " if on else "", str(a["mon"].get("name", "?"))]
 		var border := UiKit.COLOR_GOLD if on else UiKit.COLOR_BORDER_SOFT
 		var bg := Color(0.98, 0.8, 0.08, 0.25) if on else Color(1.0, 1.0, 1.0, 0.08)
@@ -2292,12 +2298,12 @@ func _build_ult_select_ui() -> void:
 	column.add_child(btn_row)
 	var all_btn := UiKit.make_button("전체 선택 발동!", true)
 	all_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	all_btn.add_theme_font_size_override("font_size", 11)
+	all_btn.add_theme_font_size_override("font_size", 12)
 	all_btn.pressed.connect(_fire_ult_all)
 	btn_row.add_child(all_btn)
 	var fire_btn := UiKit.make_button("선택 조합 발동", true)
 	fire_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fire_btn.add_theme_font_size_override("font_size", 11)
+	fire_btn.add_theme_font_size_override("font_size", 12)
 	fire_btn.disabled = sel_mons.is_empty()
 	fire_btn.pressed.connect(func() -> void: _fire_ult(ult_picked.duplicate()))
 	btn_row.add_child(fire_btn)
@@ -2329,7 +2335,7 @@ func _build_msg_ui() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_END
 	column.add_child(row)
 	var next_btn := UiKit.make_button("계속 ▼", true)
-	next_btn.add_theme_font_size_override("font_size", 10)
+	next_btn.add_theme_font_size_override("font_size", 11)
 	next_btn.pressed.connect(_advance_msg)
 	row.add_child(next_btn)
 
@@ -2428,7 +2434,7 @@ func _toast(text: String) -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_SOFT, 1, 10, Color(0.063, 0.086, 0.11, 0.92), 10, 3))
 	holder.add_child(panel)
-	var label := UiKit.make_label(text, 10, UiKit.COLOR_GOLD_SOFT)
+	var label := UiKit.make_label(text, 11, UiKit.COLOR_GOLD_SOFT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	panel.add_child(label)
 	_toast_panel = holder

@@ -147,7 +147,7 @@ func _build_hud() -> void:
 	_chip_skill = _make_chip(top_bar, chip_bg, Color(0.22, 0.74, 0.97, 0.5), UiKit.COLOR_CYAN_SOFT)
 
 	# 상단 칩 바로 아래: 지휘 스킬 무효 안내 (잠깐 떴다 사라짐)
-	_notice_label = UiKit.make_label("", 10, UiKit.COLOR_GOLD_SOFT)
+	_notice_label = UiKit.make_label("", 11, UiKit.COLOR_GOLD_SOFT)
 	_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_notice_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_notice_label.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.07, 0.92))
@@ -181,19 +181,19 @@ func _build_hud() -> void:
 	info_panel.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_FAINT, 1, 10, chip_bg, 8, 3))
 	info_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(info_panel)
-	_info_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT_MUTED)
+	_info_label = UiKit.make_label("", 11, UiKit.COLOR_TEXT_MUTED)
 	_info_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_panel.add_child(_info_label)
 
 	_command_btn = UiKit.make_button("지휘 스킬", true)
-	_command_btn.add_theme_font_size_override("font_size", 10)
+	_command_btn.add_theme_font_size_override("font_size", 11)
 	_command_btn.custom_minimum_size = Vector2(78, 26)
 	_command_btn.pressed.connect(_use_command_skill)
 	bottom.add_child(_command_btn)
 
 	_speed_btn = UiKit.make_button("1x")
-	_speed_btn.add_theme_font_size_override("font_size", 10)
+	_speed_btn.add_theme_font_size_override("font_size", 11)
 	_speed_btn.custom_minimum_size = Vector2(42, 26)
 	_speed_btn.pressed.connect(_toggle_speed)
 	bottom.add_child(_speed_btn)
@@ -204,7 +204,7 @@ func _make_chip(parent: HBoxContainer, bg: Color, border: Color, text_col: Color
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_theme_stylebox_override("panel", UiKit.style_box(border, 1, 10, bg, 8, 3))
 	parent.add_child(pill)
-	var label := UiKit.make_label("", 10, text_col)
+	var label := UiKit.make_label("", 11, text_col)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(label)
 	return label

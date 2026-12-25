@@ -10,7 +10,7 @@ extends Node
 ##      모든 야생 조우 타일(g/f/s) 도달 가능, 표지판 9개 주변 도달 가능
 ##   4) 세이브 호환: 구 맵 좌표·물/건물 위·범위 밖 좌표가 안전한 도로/스폰 타일로 자동 보정
 ##   5) 걷기 모션: 이동 중 바운스·기울기·스쿼시/스트레치·발밑 먼지 생성, 지형별 먼지 색,
-##      4방향(flip_h·hero_back), 정지 시 부드러운 0 복귀 + 미세 호흡
+##      4방향(앞·뒤·옆), 정지 시 서 있는 자세 + 미세 호흡
 ##   6) 월드 통합: World.tscn 인스턴스 시 144×96 미니맵 비율, 카메라 가시 영역만 컬링,
 ##      불법 좌표 자동 보정, 캐릭터 모션 노드 구성
 ##   7) 하드코딩 점검: world 스크립트에 구 72/48 크기 상수 잔존 없음
@@ -323,52 +323,54 @@ func _test_walk_motion() -> void:
 	get_tree().root.add_child(p)
 	await get_tree().process_frame
 
-	var st: Dictionary = p.get_visual_state()
-	_check(st.has("bob") and st.has("tilt") and st.has("scale") and st.has("flip_h"), "player: visual state exposes motion fields")
-	_check(absf(float(st["bob"])) < 0.01, "player: starts at rest (bob 0)")
+	var stand: int = WorldPlayerScript.STAND_FRAME
+	_eq_int(int(p.get_visual_state()["frame"]), stand, "player: starts standing")
 
-	# --- 이동: 바운스 · 기울기 · 스쿼시/스트레치 · 먼지 ---
+	# --- 이동: 두 발을 번갈아 딛는 8장이 순서대로 돈다 · 먼지 ---
 	var delta := 1.0 / 60.0
-	var max_bob := 0.0
-	var max_tilt := 0.0
-	var max_sy := 1.0
-	var min_sy := 1.0
-	var min_sx := 1.0
-	var max_sx := 1.0
+	var frames := []
 	var dust_seen := 0
-	var dirs_seen := {}
-	for i in range(48):
+	for i in range(60):
 		p.update_motion(delta, "right", true, "p")
-		var s: Dictionary = p.get_visual_state()
-		max_bob = maxf(max_bob, absf(float(s["bob"])))
-		max_tilt = maxf(max_tilt, absf(float(s["tilt"])))
-		var sc: Vector2 = s["scale"]
-		max_sy = maxf(max_sy, sc.y)
-		min_sy = minf(min_sy, sc.y)
-		max_sx = maxf(max_sx, sc.x)
-		min_sx = minf(min_sx, sc.x)
-		dust_seen = maxi(dust_seen, int(s["dust"]))
-		dirs_seen[str(s["dir"])] = true
-	_check(max_bob > 1.2, "motion: walking bounces up (max bob %.2f > 1.2px)" % max_bob)
-	_check(max_tilt > 0.04, "motion: walking tilts side to side (max tilt %.3f rad > 0.04)" % max_tilt)
-	_check(max_sy > 1.02 and min_sy < 0.99, "motion: squash/stretch on scale_y (%.3f..%.3f)" % [min_sy, max_sy])
-	_check(max_sx > 1.02 and min_sx < 0.99, "motion: squash/stretch on scale_x (%.3f..%.3f)" % [min_sx, max_sx])
+		var f := int(p.get_visual_state()["frame"])
+		if frames.is_empty() or frames[-1] != f:
+			frames.append(f)
+		dust_seen = maxi(dust_seen, p.get_dust_count())
+	_check(frames.size() > 2 * WorldPlayerScript.STEP_FRAMES, "motion: about two full cycles a second (%s)" % str(frames))
+	_check(int(frames[0]) != stand and not frames.has(stand), "motion: legs move from the first frame (%s)" % str(frames))
+	var in_order := true
+	for i in range(1, frames.size()):
+		in_order = in_order and int(frames[i]) == (int(frames[i - 1]) + 1) % WorldPlayerScript.STEP_FRAMES
+	_check(in_order, "motion: walk frames play in order (%s)" % str(frames))
 	_check(dust_seen > 0, "motion: foot dust particles spawn while walking")
-	_check(dirs_seen.has("right"), "motion: dir stored while walking right")
 
-	# --- 4방향 시선 ---
-	p.update_motion(delta, "left", true, "p")
-	var st_left: Dictionary = p.get_visual_state()
-	_check(bool(st_left["flip_h"]) and not bool(st_left["texture_back"]), "dir left: hero_front flipped horizontally")
-	p.update_motion(delta, "right", true, "p")
-	var st_right: Dictionary = p.get_visual_state()
-	_check(not bool(st_right["flip_h"]), "dir right: hero_front not flipped")
-	p.update_motion(delta, "up", true, "p")
-	var st_up: Dictionary = p.get_visual_state()
-	_check(bool(st_up["texture_back"]) and not bool(st_up["flip_h"]), "dir up: hero_back texture")
-	p.update_motion(delta, "down", true, "p")
-	var st_down: Dictionary = p.get_visual_state()
-	_check(not bool(st_down["texture_back"]), "dir down: hero_front texture")
+	# --- 조이스틱을 살짝 밀면 다리도 천천히 움직인다 ---
+	var changes := []
+	for speed in [1.0, 0.5]:
+		p.reset_motion()
+		var count := 0
+		var last := -1
+		for i in range(60):
+			p.update_motion(delta, "right", true, "p", speed)
+			var f := int(p.get_visual_state()["frame"])
+			count += int(f != last)
+			last = f
+		changes.append(count)
+	_check(changes[1] < changes[0] * 0.7, "motion: slow walk steps slower (%s)" % str(changes))
+
+	# --- 4방향: 아래=앞모습, 위=뒷모습, 옆=옆모습(왼쪽은 좌우 반전) ---
+	for view in [["down", 0, false], ["up", 1, false], ["right", 2, false], ["left", 2, true]]:
+		p.update_motion(delta, view[0], true, "p")
+		var st: Dictionary = p.get_visual_state()
+		_check(int(st["row"]) == view[1] and bool(st["flip_h"]) == view[2], "dir %s: row %d flip %s" % [view[0], st["row"], st["flip_h"]])
+
+	# --- 그림: 옆으로 걸을 때 다리 모양이 실제로 바뀐다 ---
+	var sheet: Image = load("res://assets/sprites/hero_walk.png").get_image()
+	for row in range(3):
+		var legs := {}
+		for f in range(WorldPlayerScript.STEP_FRAMES):
+			legs[sheet.get_region(Rect2i(f * 64, row * 64 + 48, 64, 16)).get_data()] = true
+		_check(legs.size() >= 5, "sheet row %d: legs differ between frames (%d)" % [row, legs.size()])
 
 	# --- 지형별 먼지 색 ---
 	var expect_colors := {
@@ -403,10 +405,8 @@ func _test_walk_motion() -> void:
 	for i in range(90):
 		p.update_motion(delta, "right", false, "p")
 	var rest: Dictionary = p.get_visual_state()
-	var rest_scale: Vector2 = rest["scale"]
 	_check(absf(float(rest["bob"])) <= WorldPlayerScript.IDLE_BREATH_HEIGHT + 0.01, "stop: bob returns to idle breathing (%.2f px)" % float(rest["bob"]))
-	_check(absf(float(rest["tilt"])) < 0.001, "stop: tilt returns to 0 (%.4f)" % float(rest["tilt"]))
-	_check(absf(rest_scale.x - 1.0) < 0.001 and absf(rest_scale.y - 1.0) < 0.001, "stop: scale returns to 1.0 (%s)" % str(rest_scale))
+	_eq_int(int(rest["frame"]), stand, "stop: back to the standing pose")
 	_eq_int(int(rest["dust"]), 0, "stop: dust particles all fade out")
 	# 대기 호흡이 아주 미세하게 존재(0보다 크고 0.4px 이하)
 	var breath_values := []
@@ -455,8 +455,8 @@ func _test_world_integration() -> void:
 	_check(vis.position.x >= 0 and vis.position.y >= 0 and vis.end.x <= NEW_MAP_W and vis.end.y <= NEW_MAP_H, "canvas: visible range clamped to 144x96")
 
 	# 플레이어 모션 노드 구성
-	_check(w._player != null and w._player._sprite != null and w._player._body != null, "world: player motion body/sprite mounted")
-	_check(w._player._dust_fx != null, "world: dust particle layer mounted above sprite")
+	_check(w._player != null and w._player._sprite != null, "world: player sprite mounted")
+	_check(w._player._dust_fx.get_index() < w._player._sprite.get_index(), "world: dust is drawn behind the feet")
 
 	# 월드 _process가 걷기 모션을 갱신하는지: 이동 상태를 강제해 몇 프레임 진행
 	w._moving = true
@@ -464,7 +464,7 @@ func _test_world_integration() -> void:
 	w._player.update_motion(1.0 / 60.0, "right", true, "p")
 	for i in range(30):
 		w._player.update_motion(1.0 / 60.0, "right", true, "p")
-	_check(w._player.get_bob() > 0.0 or w._player.get_dust_count() > 0, "world: player walk motion runs (bob/dust active)")
+	_check(int(w._player.get_visual_state()["frame"]) != WorldPlayerScript.STAND_FRAME, "world: player walk frames play")
 	_check(w._player.get_dust_count() > 0, "world: dust particles active in world scene")
 
 	w.free()

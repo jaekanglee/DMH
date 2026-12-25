@@ -107,7 +107,7 @@ func _build() -> void:
 
 	var close_btn := UiKit.make_button("닫기")
 	close_btn.name = "CloseButton"
-	close_btn.add_theme_font_size_override("font_size", 10)
+	close_btn.add_theme_font_size_override("font_size", 11)
 	close_btn.pressed.connect(_on_close_pressed)
 	title_row.add_child(close_btn)
 
@@ -120,7 +120,7 @@ func _build() -> void:
 	_base_label = _add_summary_pill(summary_row, UiKit.COLOR_CYAN_SOFT, Color(0.22, 0.74, 0.97, 0.5))
 	_party_label = _add_summary_pill(summary_row, UiKit.COLOR_TEXT_MUTED, UiKit.COLOR_BORDER_SOFT)
 
-	var subtitle := UiKit.make_label("무엇을 열까요? — 타일을 선택하세요.", 10, UiKit.COLOR_TEXT_MUTED)
+	var subtitle := UiKit.make_label("무엇을 열까요? — 타일을 선택하세요.", 11, UiKit.COLOR_TEXT_MUTED)
 	column.add_child(subtitle)
 
 	# ---- 액션 타일 4종 ----
@@ -173,12 +173,12 @@ func _build() -> void:
 	_feedback_panel.visible = false
 	feedback_center.add_child(_feedback_panel)
 
-	_feedback_label = UiKit.make_label("", 10, UiKit.COLOR_GREEN)
+	_feedback_label = UiKit.make_label("", 11, UiKit.COLOR_GREEN)
 	_feedback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_feedback_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_feedback_panel.add_child(_feedback_label)
 
-	var hint := UiKit.make_label("배경을 탭하거나 닫기를 누르면 돌아갑니다.", 9, UiKit.COLOR_TEXT_DIM)
+	var hint := UiKit.make_label("배경을 탭하거나 닫기를 누르면 돌아갑니다.", 10, UiKit.COLOR_TEXT_DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(hint)
 
@@ -188,7 +188,7 @@ func _add_summary_pill(parent: HBoxContainer, text_color: Color, border: Color) 
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_theme_stylebox_override("panel", UiKit.style_box(border, 1, 10, SUMMARY_BG, 7, 2))
 	parent.add_child(pill)
-	var label := UiKit.make_label("", 10, text_color)
+	var label := UiKit.make_label("", 11, text_color)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(label)
 	return label
@@ -219,7 +219,7 @@ func _make_tile(icon_text: String, title_text: String, desc_color: Color) -> Dic
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(name_label)
 
-	var desc := UiKit.make_label("", 9, desc_color)
+	var desc := UiKit.make_label("", 10, desc_color)
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
