@@ -25,6 +25,7 @@ func _ready() -> void:
 		await _test_dex_detail_fits(screen)
 		await _test_monster_detail_fits(screen)
 		await _test_slot_equip_fits(screen)
+		await _test_save_screens_fit(screen)
 	print("=== RESULT: PASS=%d FAIL=%d ===" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -245,4 +246,44 @@ func _test_slot_equip_fits(screen: Vector2i) -> void:
 		p._on_unequip_pressed()
 		await _frames()
 		_check(window.get_global_rect().end.y <= screen.y - 4.0, "slot equip fits %s: %s asking (%s)" % [screen, slot, window.get_global_rect().end])
+	vp.free()
+
+
+func _test_save_screens_fit(screen: Vector2i) -> void:
+	## 메뉴 제목 줄, 저장 옮기기 창(확인 단계), 첫 화면의 버튼 줄이 화면 안에 들어가야 한다.
+	GameState.new_game()
+	GameState.add_mon(BattleRules.make_mon(1, 50))
+	GameState.gold = 9999999
+	var vp := SubViewport.new()
+	vp.size = screen
+	add_child(vp)
+	var bounds := Rect2(Vector2.ZERO, screen)
+	var menu = load("res://scenes/ui/MenuDrawer.tscn").instantiate()
+	vp.add_child(menu)
+	await _frames()
+	var window: Control = menu.find_child("Window", true, false)
+	_check(bounds.encloses(window.get_global_rect()), "menu fits %s (%s)" % [screen, window.get_global_rect()])
+	menu.free()
+	var panel = load("res://scripts/ui/save_code_panel.gd").new()
+	vp.add_child(panel)
+	panel.load_text(load("res://scripts/core/save_code.gd").export_code())
+	await _frames()
+	window = panel.find_child("Window", true, false)
+	var yes: Control = panel.find_child("ConfirmButton", true, false)
+	_check(bounds.encloses(window.get_global_rect()) and bounds.encloses(yes.get_global_rect()), "save panel fits %s (%s)" % [screen, window.get_global_rect()])
+	panel.free()
+	var main = load("res://scripts/main.gd").new()
+	var saved := FileAccess.get_file_as_string(GameState.SAVE_PATH) if GameState.has_save() else ""
+	if GameState.has_save():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.SAVE_PATH))
+	GameState.new_game()
+	vp.add_child(main)
+	await _frames()
+	var button: Control = main.find_child("StarterImportButton", true, false)
+	_check(button != null and bounds.encloses(button.get_global_rect()), "starter import button fits %s" % screen)
+	var column: Control = main.find_child("StarterPicker", true, false).get_child(0).get_child(0)
+	_check(column.get_combined_minimum_size().y <= screen.y - 10.0, "starter column fits %s (%s)" % [screen, column.get_combined_minimum_size()])
+	main.free()
+	if saved != "":
+		FileAccess.open(GameState.SAVE_PATH, FileAccess.WRITE).store_string(saved)
 	vp.free()

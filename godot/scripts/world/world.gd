@@ -15,6 +15,7 @@ extends Node2D
 signal battle_requested(zone: String)
 signal defense_requested(town_id: String)
 signal garden_requested()
+signal save_imported()
 signal boss_requested(boss_id: String)
 
 const WorldMap := preload("res://scripts/world/world_map.gd")
@@ -28,6 +29,7 @@ const GuideBanner := preload("res://scripts/ui/guide_banner.gd")
 
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/WorldHud.tscn")
 const MENU_SCENE: PackedScene = preload("res://scenes/ui/MenuDrawer.tscn")
+const SaveCodePanel := preload("res://scripts/ui/save_code_panel.gd")
 const BAG_SCENE: PackedScene = preload("res://scenes/ui/BagPanel.tscn")
 const DEX_SCENE: PackedScene = preload("res://scenes/ui/DexPanel.tscn")
 const DETAIL_SCENE: PackedScene = preload("res://scenes/ui/MonsterDetailPanel.tscn")
@@ -606,7 +608,15 @@ func _on_menu_requested() -> void:
 	menu.party_requested.connect(_on_menu_party_requested)
 	menu.bag_requested.connect(_on_menu_bag_requested)
 	menu.dex_requested.connect(_open_dex_panel)
+	menu.save_code_requested.connect(_open_save_code_panel)
 	_open_overlay(menu)
+
+
+func _open_save_code_panel() -> void:
+	var panel = SaveCodePanel.new()
+	panel.closed.connect(_close_overlay)
+	panel.imported.connect(func() -> void: save_imported.emit())
+	_open_overlay(panel)
 
 
 func _on_menu_party_requested() -> void:

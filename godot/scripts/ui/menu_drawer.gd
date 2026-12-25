@@ -11,12 +11,14 @@ extends Control
 ##   bag_requested()    — 가방 열기 요청
 ##   dex_requested()    — 도감 열기 요청
 ##   save_requested()   — 저장 버튼 눌림 (GameState.save_game()을 직접 호출한 뒤에도 발생)
+##   save_code_requested() — 저장 옮기기(저장 코드) 열기 요청
 ##   closed()           — 닫기 / 배경 탭 / Esc
 
 signal party_requested()
 signal bag_requested()
 signal dex_requested()
 signal save_requested()
+signal save_code_requested()
 signal closed()
 
 const UiKit = preload("res://scripts/ui/ui_style.gd")
@@ -95,6 +97,11 @@ func _build() -> void:
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(title_label)
+
+	var code_btn := UiKit.make_button("저장 옮기기")
+	code_btn.name = "SaveCodeButton"
+	code_btn.pressed.connect(func() -> void: save_code_requested.emit())
+	title_row.add_child(code_btn)
 
 	var sound_btn := UiKit.make_button("")
 	sound_btn.name = "SoundButton"
