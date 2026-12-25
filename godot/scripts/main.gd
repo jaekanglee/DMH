@@ -16,6 +16,7 @@ const BattlePacked: PackedScene = preload("res://scenes/battle/Battle.tscn")
 const DefensePacked: PackedScene = preload("res://scenes/defense/Defense.tscn")
 const GardenPacked: PackedScene = preload("res://scenes/garden/Garden.tscn")
 const UiKit := preload("res://scripts/ui/ui_style.gd")
+const SaveCodePanel := preload("res://scripts/ui/save_code_panel.gd")
 
 const STARTER_IDS: Array[int] = [1, 2, 3]
 const STARTER_LEVEL := 4
@@ -87,6 +88,7 @@ func _enter_world() -> Node:
 	w.boss_requested.connect(_on_world_boss_requested)
 	w.defense_requested.connect(_on_world_defense_requested)
 	w.garden_requested.connect(_on_world_garden_requested)
+	w.save_imported.connect(_on_save_imported)
 	_swap_scene(w)
 	Sound.play_music("field")
 	return w
@@ -139,6 +141,13 @@ func _on_defense_finished(result: Dictionary) -> void:
 	var lines: Array = result.get("lines", [])
 	if w != null and not lines.is_empty():
 		w.show_dialog_lines(lines)
+
+
+func _on_save_imported() -> void:
+	## 불러온 저장으로 월드를 처음부터 다시 만든다.
+	GameState.started = true
+	WorldScene.reset_world_session()
+	_enter_world()
 
 
 # ---- 스타터 선택 화면 ----
@@ -197,19 +206,33 @@ func _show_starter_picker() -> void:
 		cards_row.add_child(card)
 		_starter_cards[id] = card
 
-	var btn_center := CenterContainer.new()
-	column.add_child(btn_center)
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 10)
+	column.add_child(btn_row)
 	var start_btn := UiKit.make_button("새 게임 시작", true)
 	start_btn.add_theme_font_size_override("font_size", 13)
 	start_btn.custom_minimum_size = Vector2(200, 32)
 	start_btn.pressed.connect(_on_start_pressed)
-	btn_center.add_child(start_btn)
+	btn_row.add_child(start_btn)
+	var import_btn := UiKit.make_button("저장 코드로 이어하기")
+	import_btn.name = "StarterImportButton"
+	import_btn.pressed.connect(_open_starter_import)
+	btn_row.add_child(import_btn)
 
 	var foot := UiKit.make_label("저장된 모험이 있으면 자동으로 이어서 시작해요", 10, UiKit.COLOR_TEXT_DIM)
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(foot)
 
 	_refresh_starter_cards()
+
+
+func _open_starter_import() -> void:
+	var panel = SaveCodePanel.new()
+	panel.import_only = true
+	panel.closed.connect(panel.queue_free)
+	panel.imported.connect(_on_save_imported)
+	_starter_root.add_child(panel)
 
 
 func _make_starter_card(species_id: int) -> PanelContainer:
