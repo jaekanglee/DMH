@@ -204,7 +204,7 @@ static func make_button(text: String, primary: bool = false, danger: bool = fals
 	btn.add_theme_color_override("font_pressed_color", COLOR_TEXT)
 	btn.add_theme_color_override("font_focus_color", COLOR_TEXT)
 	btn.add_theme_color_override("font_disabled_color", COLOR_TEXT_DIM)
-	btn.add_theme_font_size_override("font_size", 10)
+	btn.add_theme_font_size_override("font_size", 11)
 	return btn
 
 

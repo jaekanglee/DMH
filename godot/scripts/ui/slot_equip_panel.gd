@@ -95,7 +95,7 @@ func _build_shell() -> void:
 	close_btn.pressed.connect(_on_close_pressed)
 	title_row.add_child(close_btn)
 
-	_empty_label = UiKit.make_label("파티에 몬스터가 없어요.", 11, UiKit.COLOR_TEXT_MUTED)
+	_empty_label = UiKit.make_label("파티에 몬스터가 없어요.", 12, UiKit.COLOR_TEXT_MUTED)
 	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_empty_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -112,11 +112,11 @@ func _build_shell() -> void:
 	var left_card := PanelContainer.new()
 	left_card.custom_minimum_size = Vector2(122, 0)
 	left_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_card.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_SOFT, 1, 14, UiKit.COLOR_CARD_BG, 7, 8))
+	left_card.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_SOFT, 1, 14, UiKit.COLOR_CARD_BG, 7, 5))
 	_body_row.add_child(left_card)
 
 	var left_col := VBoxContainer.new()
-	left_col.add_theme_constant_override("separation", 4)
+	left_col.add_theme_constant_override("separation", 2)
 	left_col.alignment = BoxContainer.ALIGNMENT_CENTER
 	left_card.add_child(left_col)
 
@@ -145,13 +145,13 @@ func _build_shell() -> void:
 	_rig = RIG_SCENE.instantiate()
 	_rig_holder.add_child(_rig)
 
-	_mon_name_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT)
+	_mon_name_label = UiKit.make_label("", 11, UiKit.COLOR_TEXT)
 	_mon_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mon_name_label.clip_text = true
 	_mon_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_col.add_child(_mon_name_label)
 
-	_mon_meta_label = UiKit.make_label("", 8, UiKit.COLOR_TEXT_MUTED)
+	_mon_meta_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT_MUTED)
 	_mon_meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left_col.add_child(_mon_meta_label)
 
@@ -164,7 +164,7 @@ func _build_shell() -> void:
 	_current_panel.add_child(_current_box)
 
 	_unequip_btn = UiKit.make_button("해제", false, true)
-	_unequip_btn.add_theme_font_size_override("font_size", 9)
+	_unequip_btn.add_theme_font_size_override("font_size", 10)
 	_unequip_btn.disabled = true
 	_unequip_btn.pressed.connect(_on_unequip_pressed)
 	left_col.add_child(_unequip_btn)
@@ -180,7 +180,7 @@ func _build_shell() -> void:
 	_confirm_box.add_theme_constant_override("separation", 4)
 	right_col.add_child(_confirm_box)
 
-	_list_header = UiKit.make_label("", 9, UiKit.COLOR_GOLD_SOFT)
+	_list_header = UiKit.make_label("", 10, UiKit.COLOR_GOLD_SOFT)
 	_list_header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right_col.add_child(_list_header)
 
@@ -195,7 +195,7 @@ func _build_shell() -> void:
 	_list_box.add_theme_constant_override("separation", 5)
 	scroll.add_child(_list_box)
 
-	_hint_label = UiKit.make_label("", 9, UiKit.COLOR_TEXT_DIM)
+	_hint_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT_DIM)
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_hint_label)
 
@@ -304,16 +304,16 @@ func _refresh_current_box(cur: Dictionary) -> void:
 		var grade := str(cur.get("grade", "C")).to_upper()
 		var grade_col: Color = UiKit.grade_color(grade)
 		_current_panel.add_theme_stylebox_override("panel", UiKit.style_box(grade_col, 1, 10, UiKit.COLOR_CARD_BG, 5, 4))
-		var head := UiKit.make_label("현재: [%s] %s" % [grade, str(cur.get("name", "하네스"))], 8, grade_col)
+		var head := UiKit.make_label("현재: [%s] %s" % [grade, str(cur.get("name", "하네스"))], 10, grade_col)
 		head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_current_box.add_child(head)
-		var stats := UiKit.make_label(UiKit.harness_stats_text(cur), 8, UiKit.COLOR_TEXT_MUTED)
+		var stats := UiKit.make_label(UiKit.harness_stats_text(cur), 10, UiKit.COLOR_TEXT_MUTED)
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_current_box.add_child(stats)
 	else:
 		_current_panel.add_theme_stylebox_override("panel", UiKit.style_box(UiKit.COLOR_BORDER_FAINT, 1, 10, Color(0.04, 0.06, 0.085, 0.5), 5, 4))
-		var empty := UiKit.make_label("장착 없음", 8, UiKit.COLOR_TEXT_DIM)
+		var empty := UiKit.make_label("장착 없음", 10, UiKit.COLOR_TEXT_DIM)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_current_box.add_child(empty)
 	_unequip_btn.disabled = not equipped
@@ -346,9 +346,9 @@ func _update_preview() -> void:
 func _set_badge(previewing: bool) -> void:
 	UiKit.clear_children(_badge_center)
 	if previewing:
-		_badge_center.add_child(UiKit.make_pill("룩 미리보기", 8, UiKit.COLOR_CYAN_SOFT, UiKit.COLOR_CYAN, Color(0.22, 0.74, 0.97, 0.24), 9))
+		_badge_center.add_child(UiKit.make_pill("룩 미리보기", 10, UiKit.COLOR_CYAN_SOFT, UiKit.COLOR_CYAN, Color(0.22, 0.74, 0.97, 0.24), 9))
 	else:
-		_badge_center.add_child(UiKit.make_pill("현재 착용", 8, UiKit.COLOR_TEXT_MUTED, UiKit.COLOR_BORDER_FAINT, Color(1.0, 1.0, 1.0, 0.10), 9))
+		_badge_center.add_child(UiKit.make_pill("현재 착용", 10, UiKit.COLOR_TEXT_MUTED, UiKit.COLOR_BORDER_FAINT, Color(1.0, 1.0, 1.0, 0.10), 9))
 
 
 func _refresh_right(cur: Dictionary, meta: Dictionary) -> void:
@@ -365,10 +365,10 @@ func _refresh_right(cur: Dictionary, meta: Dictionary) -> void:
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 4)
 		panel.add_child(box)
-		var q := UiKit.make_label("[%s] %s 장비를 해제하시겠습니까?" % [c_grade, str(cur.get("name", "하네스"))], 10, UiKit.COLOR_GOLD_SOFT)
+		var q := UiKit.make_label("[%s] %s 장비를 해제하시겠습니까?" % [c_grade, str(cur.get("name", "하네스"))], 11, UiKit.COLOR_GOLD_SOFT)
 		q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(q)
-		box.add_child(UiKit.make_label("해제된 장비는 가방(장비 탭)으로 돌아갑니다.", 8, UiKit.COLOR_TEXT_MUTED))
+		box.add_child(UiKit.make_label("해제된 장비는 가방(장비 탭)으로 돌아갑니다.", 10, UiKit.COLOR_TEXT_MUTED))
 		var btn_row := HBoxContainer.new()
 		btn_row.add_theme_constant_override("separation", 6)
 		box.add_child(btn_row)
@@ -408,7 +408,7 @@ func _refresh_right(cur: Dictionary, meta: Dictionary) -> void:
 		_list_box.add_child(_make_candidate_card(item, bag_idx, cur_hp, cur_atk, cur_def))
 
 	if cur.is_empty() and candidates.is_empty():
-		var empty := UiKit.make_label("착용 가능한 %s 장비가 없어요.\n타운 디펜스 보상으로 획득할 수 있어요!" % slot_text, 10, UiKit.COLOR_TEXT_MUTED)
+		var empty := UiKit.make_label("착용 가능한 %s 장비가 없어요.\n타운 디펜스 보상으로 획득할 수 있어요!" % slot_text, 11, UiKit.COLOR_TEXT_MUTED)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		empty.custom_minimum_size = Vector2(0, 110)
@@ -437,15 +437,15 @@ func _make_current_card(cur: Dictionary) -> PanelContainer:
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 4)
 	info.add_child(title_row)
-	title_row.add_child(UiKit.make_pill("착용중", 8, Color(0.07, 0.07, 0.07), UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, 8))
-	var name_label := UiKit.make_label("[%s] %s" % [grade, str(cur.get("name", "하네스"))], 10, grade_col)
+	title_row.add_child(UiKit.make_pill("착용중", 10, Color(0.07, 0.07, 0.07), UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, 8))
+	var name_label := UiKit.make_label("[%s] %s" % [grade, str(cur.get("name", "하네스"))], 11, grade_col)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_row.add_child(name_label)
-	info.add_child(UiKit.make_label(UiKit.harness_stats_text(cur), 9, UiKit.COLOR_TEXT_MUTED))
+	info.add_child(UiKit.make_label(UiKit.harness_stats_text(cur), 10, UiKit.COLOR_TEXT_MUTED))
 
-	var action := UiKit.make_label("해제", 9, UiKit.COLOR_GOLD_SOFT)
+	var action := UiKit.make_label("해제", 10, UiKit.COLOR_GOLD_SOFT)
 	action.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(action)
 
@@ -481,16 +481,16 @@ func _make_candidate_card(item: Dictionary, bag_idx: int, cur_hp: int, cur_atk: 
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 4)
 	info.add_child(title_row)
-	title_row.add_child(UiKit.make_label("[%s]" % grade, 10, grade_col))
-	var name_label := UiKit.make_label(str(item.get("name", "하네스")), 10, UiKit.COLOR_TEXT)
+	title_row.add_child(UiKit.make_label("[%s]" % grade, 11, grade_col))
+	var name_label := UiKit.make_label(str(item.get("name", "하네스")), 11, UiKit.COLOR_TEXT)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_row.add_child(name_label)
 	if picked:
-		title_row.add_child(UiKit.make_label("선택됨", 8, UiKit.COLOR_CYAN_SOFT))
+		title_row.add_child(UiKit.make_label("선택됨", 10, UiKit.COLOR_CYAN_SOFT))
 
-	info.add_child(UiKit.make_label(UiKit.harness_stats_text(item), 9, UiKit.COLOR_TEXT_MUTED))
+	info.add_child(UiKit.make_label(UiKit.harness_stats_text(item), 10, UiKit.COLOR_TEXT_MUTED))
 
 	var delta_row := HBoxContainer.new()
 	delta_row.add_theme_constant_override("separation", 8)
@@ -501,11 +501,11 @@ func _make_candidate_card(item: Dictionary, bag_idx: int, cur_hp: int, cur_atk: 
 		UiKit.diff_triplet("DEF", cur_def, int(item.get("def", 0))),
 	]:
 		var diff_col: Color = diff["color"]
-		var label := UiKit.make_label(str(diff["text"]), 9, diff_col)
+		var label := UiKit.make_label(str(diff["text"]), 10, diff_col)
 		delta_row.add_child(label)
 
 	var equip_btn := UiKit.make_button("착용", true)
-	equip_btn.add_theme_font_size_override("font_size", 9)
+	equip_btn.add_theme_font_size_override("font_size", 10)
 	equip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bound_idx: int = bag_idx
 	equip_btn.pressed.connect(func() -> void: _do_equip(bound_idx))

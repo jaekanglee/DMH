@@ -1,6 +1,7 @@
 extends Node
 ## 화면 배치 테스트 — 전투 카드 글자 잘림, 세로가 긴 화면의 방어 땅.
-## 실행: godot --headless --path godot res://tests/test_layout.tscn
+## 실행: godot --path godot res://tests/test_layout.tscn
+## (--headless는 글자 줄 높이를 실제보다 60%쯤 크게 재서, 이 테스트만 창을 띄워 돌린다)
 
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const BattlePacked := preload("res://scenes/battle/Battle.tscn")
@@ -10,11 +11,19 @@ var passed := 0
 var failed := 0
 
 
+## PC(16:9)와 폰 가로 화면에서 나올 수 있는 가장 작은 논리 화면. 둘 다에서 넘치지 않아야 한다.
+const SCREENS := [Vector2i(640, 360), Vector2i(640, 300)]
+
+
 func _ready() -> void:
+	_test_phone_screens_are_bigger()
+	await _test_battle_dock_fits()
 	await _test_battle_cards_show_level()
 	await _test_defense_ground_fills_screen()
-	await _test_dex_detail_fits()
-	await _test_monster_detail_fits()
+	for screen in SCREENS:
+		await _test_dex_detail_fits(screen)
+		await _test_monster_detail_fits(screen)
+		await _test_slot_equip_fits(screen)
 	print("=== RESULT: PASS=%d FAIL=%d ===" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -40,6 +49,37 @@ func _clipped(root: Node) -> Array:
 func _frames() -> void:
 	for i in range(3):
 		await get_tree().process_frame
+
+
+func _test_phone_screens_are_bigger() -> void:
+	## 화면은 이 크기를 기준으로 늘어난다. 16:9에서는 640×360 그대로, 더 넓적한 폰에서는 세로 300을 기준으로 커진다.
+	var base := get_tree().root.content_scale_size
+	_check(base == Vector2i(640, 300), "phone landscape scales from a 300px tall screen (%s)" % base)
+
+
+func _test_battle_dock_fits() -> void:
+	## 보호막까지 붙은 5마리 카드와 스킬 줄이 하단 창 안에 들어가고, 유닛은 그 창에 가리지 않는다.
+	for screen in SCREENS:
+		GameState.new_game()
+		for id in range(1, 6):
+			GameState.add_mon(BattleRules.make_mon(id, 50))
+		var vp := SubViewport.new()
+		vp.size = screen
+		add_child(vp)
+		var b = BattlePacked.instantiate()
+		b.zone = "금빛마을"
+		vp.add_child(b)
+		await _frames()
+		b._begin_combat_phase()
+		for a in b.allies:
+			a["shield"] = 99
+		b._refresh_ui()
+		await _frames()
+		var dock: Control = b.find_child("Dock", true, false)
+		_check(dock.get_global_rect().end.y <= screen.y, "battle dock inside %s (%s)" % [screen, dock.get_global_rect()])
+		for a in b.allies:
+			_check(float(a["y"]) + 31.75 <= dock.get_global_rect().position.y, "ally above dock on %s (y %.0f, dock %.0f)" % [screen, a["y"], dock.get_global_rect().position.y])
+		vp.free()
 
 
 func _test_battle_cards_show_level() -> void:
@@ -81,14 +121,14 @@ func _test_defense_ground_fills_screen() -> void:
 		vp.free()
 
 
-func _test_dex_detail_fits() -> void:
-	## 정보가 가장 많은 상태(포획·희귀색·진화)로 모든 종이 640×360 안에 들어가야 한다.
+func _test_dex_detail_fits(screen: Vector2i) -> void:
+	## 정보가 가장 많은 상태(포획·희귀색·진화)로 모든 종이 화면 안에 들어가야 한다.
 	GameState.new_game()
 	for id in GameData.species:
 		for key in ["seen", "caught", "rare"]:
 			GameState.dex.get_or_add(key, {})[id] = true
 	var vp := SubViewport.new()
-	vp.size = Vector2i(640, 360)
+	vp.size = screen
 	add_child(vp)
 	var p = load("res://scenes/ui/DexPanel.tscn").instantiate()
 	vp.add_child(p)
@@ -99,14 +139,14 @@ func _test_dex_detail_fits() -> void:
 			p.select(int(id))
 			await _frames()
 			var bottom: float = p.detail.get_parent().get_global_rect().end.y
-			_check(bottom <= 350.0, "dex detail fits: %s rare=%s (bottom %.0f)" % [GameData.species[id]["name"], has_rare, bottom])
+			_check(bottom <= screen.y - 5.0, "dex detail fits %s: %s rare=%s (bottom %.0f)" % [screen, GameData.species[id]["name"], has_rare, bottom])
 	vp.free()
 
 
-func _test_monster_detail_fits() -> void:
-	## 진화·놓아주기 확인 줄과 못 놓아주는 안내까지 640×360 안에 들어가야 한다.
+func _test_monster_detail_fits(screen: Vector2i) -> void:
+	## 진화·놓아주기 확인 줄과 못 놓아주는 안내까지 화면 안에 들어가야 한다.
 	var vp := SubViewport.new()
-	vp.size = Vector2i(640, 360)
+	vp.size = screen
 	add_child(vp)
 	var p = load("res://scenes/ui/MonsterDetailPanel.tscn").instantiate()
 	vp.add_child(p)
@@ -139,5 +179,30 @@ func _test_monster_detail_fits() -> void:
 			states[state].call()
 			await _frames()
 			var end := window.get_global_rect().end
-			_check(end.x <= 627.0 and end.y <= 355.0, "monster detail fits: %s %s (%s)" % [GameData.species[id]["name"], state, end])
+			_check(end.x <= 627.0 and end.y <= screen.y - 4.0, "monster detail fits %s: %s %s (%s)" % [screen, GameData.species[id]["name"], state, end])
+	vp.free()
+
+
+func _test_slot_equip_fits(screen: Vector2i) -> void:
+	## 장비를 낀 상태에서 후보를 고르고 해제를 묻는 동안에도 화면 안에 들어가야 한다.
+	GameState.new_game()
+	var mon := BattleRules.make_mon(7, 50)
+	for slot in GameState.HARNESS_SLOT_ORDER:
+		mon["harness"][slot] = BattleRules.roll_harness(slot, "S", "정원")
+		for i in range(4):
+			GameState.harness_bag.append(BattleRules.roll_harness(slot, "A", "정원"))
+	GameState.add_mon(mon)
+	var vp := SubViewport.new()
+	vp.size = screen
+	add_child(vp)
+	var p = load("res://scenes/ui/SlotEquipPanel.tscn").instantiate()
+	vp.add_child(p)
+	var window: Control = p.find_children("*", "PanelContainer", true, false)[0]
+	for slot in GameState.HARNESS_SLOT_ORDER:
+		p.set_target(0, slot)
+		await _frames()
+		_check(window.get_global_rect().end.y <= screen.y - 4.0, "slot equip fits %s: %s (%s)" % [screen, slot, window.get_global_rect().end])
+		p._on_unequip_pressed()
+		await _frames()
+		_check(window.get_global_rect().end.y <= screen.y - 4.0, "slot equip fits %s: %s asking (%s)" % [screen, slot, window.get_global_rect().end])
 	vp.free()

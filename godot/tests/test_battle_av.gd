@@ -108,7 +108,8 @@ func _main() -> void:
 	await _test_single_skill_last_enemy_immediate()
 	await _test_aoe_skill_immediate()
 	await _test_enemy_ai_targets_front_tank()
-	_test_formation_layout_bounds()
+	_test_formation_layout_bounds(Vector2(640.0, 360.0))
+	_test_formation_layout_bounds(Vector2(640.0, 300.0))
 	print("=== HarnessRig overlay/aura tests ===")
 	await _test_harness_rig_overlay_aura()
 	print("=== VFX · Motion tests (PR #16) ===")
@@ -1212,10 +1213,10 @@ func _test_battle_layout_bounds() -> void:
 	for e in b.enemies:
 		enemy_left = minf(enemy_left, float(e["x"]) - 28.0)
 	_check(ally_right < enemy_left, "layout: ally and enemy rows do not overlap (%.1f < %.1f)" % [ally_right, enemy_left])
-	# 실제 배포 비율(640×360 논리, 16:9)에서 1~5마리 모든 슬롯이 상단 바(54) ~ 하단 도크(226) 안에 들어오는지 경계 검증
+	# 실제 배포 비율(640×360 논리, 16:9)에서 1~5마리 모든 슬롯이 상단 바(54) ~ 하단 도크 안에 들어오는지 경계 검증
 	var vp169 := Vector2(640.0, 360.0)
 	var tl_169 := 54.0
-	var dock_169 := 360.0 - 134.0
+	var dock_169 := 360.0 - BattleScript.DOCK_HEIGHT
 	for n in range(1, 6):
 		for side in ["ally", "enemy"]:
 			for i in range(n):
@@ -1909,10 +1910,9 @@ func _test_enemy_ai_targets_front_tank() -> void:
 	await get_tree().process_frame
 
 
-func _test_formation_layout_bounds() -> void:
-	## 16:9(640×360)에서 5슬롯 진형(앞열 2 + 후열 3) 전원의 실루엣이 안전 영역 안에 들어온다.
-	var vp := Vector2(640.0, 360.0)
-	var safe_bottom := 360.0 - BattleScript.STAGE_DOCK_GAP
+func _test_formation_layout_bounds(vp: Vector2) -> void:
+	## PC(640×360)와 폰(640×300)에서 5슬롯 진형(앞열 2 + 후열 3) 전원의 실루엣이 안전 영역 안에 들어온다.
+	var safe_bottom := vp.y - BattleScript.STAGE_DOCK_GAP
 	for side in ["ally", "enemy"]:
 		var positions: Array = []
 		for slot in range(5):

@@ -25,9 +25,9 @@ func _ready() -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 1)
 	add_child(col)
-	_title = UiKit.make_label("", 10, UiKit.COLOR_GOLD)
+	_title = UiKit.make_label("", 11, UiKit.COLOR_GOLD)
 	col.add_child(_title)
-	_hint = UiKit.make_label("", 9, UiKit.COLOR_TEXT_MUTED)
+	_hint = UiKit.make_label("", 10, UiKit.COLOR_TEXT_MUTED)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_hint)
 	_show_step()

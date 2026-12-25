@@ -72,7 +72,7 @@ func _build() -> void:
 	column.add_child(title_row)
 	title_row.add_child(UiKit.make_label("도감", 14, UiKit.COLOR_GOLD))
 	var total := GameData.species_count()
-	var progress := UiKit.make_label("발견 %d/%d · 포획 %d/%d · 희귀 %d/%d" % [GameState.dex_count("seen"), total, GameState.dex_count("caught"), total, GameState.dex.get("rare", {}).size(), total], 10, UiKit.COLOR_TEXT_MUTED)
+	var progress := UiKit.make_label("발견 %d/%d · 포획 %d/%d · 희귀 %d/%d" % [GameState.dex_count("seen"), total, GameState.dex_count("caught"), total, GameState.dex.get("rare", {}).size(), total], 11, UiKit.COLOR_TEXT_MUTED)
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(progress)
 	var close_btn := UiKit.make_button("닫기")
@@ -117,9 +117,9 @@ func _make_cell(id: int) -> PanelContainer:
 	col.add_theme_constant_override("separation", 0)
 	cell.add_child(col)
 	var number := "No.%02d%s" % [id, " · 희귀" if GameState.dex_has_rare(id) else ""]
-	col.add_child(UiKit.make_label(number, 8, STATE_COLORS[state]))
+	col.add_child(UiKit.make_label(number, 10, STATE_COLORS[state]))
 	col.add_child(_make_sprite(id, 44.0))
-	var name_label := _centered(_shown_name(id), 9, UiKit.COLOR_TEXT_DIM if state == "" else UiKit.COLOR_TEXT)
+	var name_label := _centered(_shown_name(id), 10, UiKit.COLOR_TEXT_DIM if state == "" else UiKit.COLOR_TEXT)
 	name_label.clip_text = true
 	col.add_child(name_label)
 	UiKit.ignore_mouse_recursive(cell)
@@ -160,7 +160,7 @@ func _refresh_detail() -> void:
 	_add_pill(pills, BattleRules.role_label(str(sp.get("role", ""))), UiKit.COLOR_TEXT_MUTED)
 
 	var zones: Array = GameData.spawn_zones(selected_id)
-	detail.add_child(UiKit.make_label("출현 구역", 10, UiKit.COLOR_GOLD_SOFT))
+	detail.add_child(UiKit.make_label("출현 구역", 11, UiKit.COLOR_GOLD_SOFT))
 	detail.add_child(_paragraph("야생에서는 만날 수 없어요." if zones.is_empty() else " · ".join(PackedStringArray(zones))))
 
 	if state != "caught":
@@ -168,7 +168,7 @@ func _refresh_detail() -> void:
 		return
 	var evo: Dictionary = BattleRules.evolution_of({"speciesId": selected_id})
 	if not evo.is_empty():
-		detail.add_child(UiKit.make_label("진화", 10, UiKit.COLOR_GOLD_SOFT))
+		detail.add_child(UiKit.make_label("진화", 11, UiKit.COLOR_GOLD_SOFT))
 		detail.add_child(_paragraph("Lv.%d → %s" % [int(evo["level"]), _shown_name(int(evo["to"]))]))
 	if not GameState.dex_has_rare(selected_id):
 		detail.add_child(_paragraph("색이 다른 개체도 있어요.", UiKit.COLOR_TEXT_DIM))
@@ -190,7 +190,7 @@ func _make_sprite(id: int, px: float, rare: bool = false) -> TextureRect:
 
 
 func _add_pill(parent: Control, text: String, color: Color) -> void:
-	parent.add_child(UiKit.make_pill(text, 9, color, color, Color(color, 0.16)))
+	parent.add_child(UiKit.make_pill(text, 10, color, color, Color(color, 0.16)))
 
 
 func _centered(text: String, font_size: int, color: Color) -> Label:
@@ -200,6 +200,6 @@ func _centered(text: String, font_size: int, color: Color) -> Label:
 
 
 func _paragraph(text: String, color: Color = UiKit.COLOR_TEXT_MUTED) -> Label:
-	var label := UiKit.make_label(text, 10, color)
+	var label := UiKit.make_label(text, 11, color)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return label

@@ -109,7 +109,7 @@ func _build_shell() -> void:
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.add_theme_font_size_override("font_size", 11)
+		btn.add_theme_font_size_override("font_size", 12)
 		var bound_tab: String = str(tab_id)
 		btn.pressed.connect(func() -> void: set_tab(bound_tab))
 		tab_row.add_child(btn)
@@ -126,7 +126,7 @@ func _build_shell() -> void:
 	_content.add_theme_constant_override("separation", 7)
 	scroll.add_child(_content)
 
-	_hint_label = UiKit.make_label("", 9, UiKit.COLOR_TEXT_DIM)
+	_hint_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT_DIM)
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_hint_label)
 
@@ -206,7 +206,7 @@ func _build_consumable_tab() -> void:
 		var item_id := str(entry["id"])
 		var qty := int(GameState.bag.get(item_id, 0))
 		grid.add_child(_make_item_card(entry, qty))
-	var tip := UiKit.make_label("별빛볼은 야생 전투에서 던져 포획할 때 쓰고, 상처약·황금열매는 선두 HP를, 신뢰의 간식은 선두 신뢰도를 올려요. 탭하면 바로 사용됩니다.", 9, UiKit.COLOR_TEXT_DIM)
+	var tip := UiKit.make_label("별빛볼은 야생 전투에서 던져 포획할 때 쓰고, 상처약·황금열매는 선두 HP를, 신뢰의 간식은 선두 신뢰도를 올려요. 탭하면 바로 사용됩니다.", 10, UiKit.COLOR_TEXT_DIM)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_content.add_child(tip)
 
@@ -234,7 +234,7 @@ func _make_item_card(entry: Dictionary, qty: int) -> PanelContainer:
 	icon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(icon)
 	var qty_color := UiKit.COLOR_TEXT if qty > 0 else UiKit.COLOR_RED
-	top.add_child(UiKit.make_pill("x%d" % qty, 10, qty_color, UiKit.COLOR_BORDER_FAINT, Color(0.0, 0.0, 0.0, 0.45), 9))
+	top.add_child(UiKit.make_pill("x%d" % qty, 11, qty_color, UiKit.COLOR_BORDER_FAINT, Color(0.0, 0.0, 0.0, 0.45), 9))
 
 	var name_label := UiKit.make_label(str(entry["name"]), 12, UiKit.COLOR_TEXT if usable else UiKit.COLOR_TEXT_DIM)
 	col.add_child(name_label)
@@ -246,7 +246,7 @@ func _make_item_card(entry: Dictionary, qty: int) -> PanelContainer:
 		desc_text += " · 탭 사용"
 	else:
 		desc_text += " · 수량 없음"
-	var desc := UiKit.make_label(desc_text, 9, UiKit.COLOR_TEXT_MUTED)
+	var desc := UiKit.make_label(desc_text, 10, UiKit.COLOR_TEXT_MUTED)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(desc)
 
@@ -257,7 +257,7 @@ func _make_item_card(entry: Dictionary, qty: int) -> PanelContainer:
 		action_btn.name = "BattleOnlyButton"
 		action_btn.disabled = true
 		action_btn.focus_mode = Control.FOCUS_NONE
-		action_btn.add_theme_font_size_override("font_size", 8)
+		action_btn.add_theme_font_size_override("font_size", 10)
 		action_btn.tooltip_text = BALL_HINT
 		col.add_child(action_btn)
 
@@ -297,11 +297,11 @@ func _build_equip_tab() -> void:
 	var bag_list: Array[Dictionary] = GameState.harness_bag
 	var header := UiKit.make_label(
 		"보관 중인 하네스 %d / %d · 카드를 탭해 장착할 도트몬을 고르세요" % [bag_list.size(), GameState.MAX_HARNESS_BAG],
-		9, UiKit.COLOR_TEXT_MUTED)
+		10, UiKit.COLOR_TEXT_MUTED)
 	header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_content.add_child(header)
 	if bag_list.is_empty():
-		var empty := UiKit.make_label("보관 중인 하네스 장비가 없어요.\n타운 디펜스를 성공하면 확률로 드롭됩니다!", 11, UiKit.COLOR_TEXT_MUTED)
+		var empty := UiKit.make_label("보관 중인 하네스 장비가 없어요.\n타운 디펜스를 성공하면 확률로 드롭됩니다!", 12, UiKit.COLOR_TEXT_MUTED)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		empty.custom_minimum_size = Vector2(0, 110)
@@ -342,26 +342,26 @@ func _make_harness_card(item: Dictionary, bag_idx: int) -> PanelContainer:
 	var icon := UiKit.make_label(str(meta.get("icon", "[장비]")), 16, UiKit.COLOR_TEXT)
 	icon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(icon)
-	top.add_child(UiKit.make_pill("%s · %s" % [grade, slot_text], 9, grade_col, grade_col,
+	top.add_child(UiKit.make_pill("%s · %s" % [grade, slot_text], 10, grade_col, grade_col,
 		Color(grade_col.r, grade_col.g, grade_col.b, 0.14), 9))
 
-	var name_label := UiKit.make_label(str(item.get("name", meta.get("baseName", "하네스"))), 10, UiKit.COLOR_TEXT)
+	var name_label := UiKit.make_label(str(item.get("name", meta.get("baseName", "하네스"))), 11, UiKit.COLOR_TEXT)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(name_label)
 
-	col.add_child(UiKit.make_label(UiKit.harness_stats_text(item), 9, UiKit.COLOR_TEXT_MUTED))
+	col.add_child(UiKit.make_label(UiKit.harness_stats_text(item), 10, UiKit.COLOR_TEXT_MUTED))
 
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 5)
 	col.add_child(bottom)
-	var hint := UiKit.make_label("탭 → 장착할 도트몹 선택", 8, UiKit.COLOR_GOLD_SOFT)
+	var hint := UiKit.make_label("탭 → 장착할 도트몹 선택", 10, UiKit.COLOR_GOLD_SOFT)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bottom.add_child(hint)
 	var view_btn := UiKit.make_button("부위 장비 화면")
-	view_btn.add_theme_font_size_override("font_size", 8)
+	view_btn.add_theme_font_size_override("font_size", 10)
 	var bound_slot := slot
 	view_btn.pressed.connect(func() -> void: open_equip_requested.emit(bound_slot))
 	bottom.add_child(view_btn)
@@ -399,7 +399,7 @@ func _build_misc_tab() -> void:
 			continue
 		grid.add_child(_make_misc_card("[기타]", key_text, "x%d · 기타 아이템" % int(GameState.bag[key]), UiKit.COLOR_TEXT_MUTED))
 
-	var tip := UiKit.make_label("탐험 증표는 발견한 마을 수, 거점 수호 인장은 확보한 거점 수를 나타냅니다. 별빛볼은 소모품 탭에 있어요.", 9, UiKit.COLOR_TEXT_DIM)
+	var tip := UiKit.make_label("탐험 증표는 발견한 마을 수, 거점 수호 인장은 확보한 거점 수를 나타냅니다. 별빛볼은 소모품 탭에 있어요.", 10, UiKit.COLOR_TEXT_DIM)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_content.add_child(tip)
 
@@ -413,8 +413,8 @@ func _make_misc_card(icon_text: String, title: String, desc: String, desc_color:
 	col.add_theme_constant_override("separation", 2)
 	card.add_child(col)
 	col.add_child(UiKit.make_label(icon_text, 20, UiKit.COLOR_TEXT))
-	col.add_child(UiKit.make_label(title, 11, UiKit.COLOR_TEXT))
-	var desc_label := UiKit.make_label(desc, 9, desc_color)
+	col.add_child(UiKit.make_label(title, 12, UiKit.COLOR_TEXT))
+	var desc_label := UiKit.make_label(desc, 10, desc_color)
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(desc_label)
 	return card

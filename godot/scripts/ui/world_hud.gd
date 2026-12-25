@@ -204,7 +204,7 @@ func _build() -> void:
 	gold_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gold_pill.add_theme_stylebox_override("panel", UiKit.style_box(Color(0.98, 0.8, 0.08, 0.5), 1, 10, BADGE_BG, 7, 2))
 	top_left.add_child(gold_pill)
-	_gold_label = UiKit.make_label("400G", 11, UiKit.COLOR_GOLD)
+	_gold_label = UiKit.make_label("400G", 12, UiKit.COLOR_GOLD)
 	_gold_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gold_pill.add_child(_gold_label)
 
@@ -212,7 +212,7 @@ func _build() -> void:
 	base_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	base_pill.add_theme_stylebox_override("panel", UiKit.style_box(Color(0.22, 0.74, 0.97, 0.5), 1, 10, BADGE_BG, 7, 2))
 	top_left.add_child(base_pill)
-	_base_label = UiKit.make_label("거점 0/3", 11, UiKit.COLOR_CYAN_SOFT)
+	_base_label = UiKit.make_label("거점 0/3", 12, UiKit.COLOR_CYAN_SOFT)
 	_base_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	base_pill.add_child(_base_label)
 
@@ -221,7 +221,7 @@ func _build() -> void:
 	_zone_pill.add_theme_stylebox_override("panel", UiKit.style_box(Color(1.0, 0.878, 0.502, 0.55), 1, 10, BADGE_BG, 7, 2))
 	_zone_pill.visible = false
 	top_left.add_child(_zone_pill)
-	_zone_label = UiKit.make_label("", 10, ZONE_TEXT_COLOR)
+	_zone_label = UiKit.make_label("", 11, ZONE_TEXT_COLOR)
 	_zone_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_zone_pill.add_child(_zone_label)
 
@@ -262,7 +262,7 @@ func _build() -> void:
 
 	_menu_button = UiKit.make_button("메뉴")
 	_menu_button.name = "MenuButton"
-	_menu_button.add_theme_font_size_override("font_size", 11)
+	_menu_button.add_theme_font_size_override("font_size", 12)
 	_menu_button.custom_minimum_size = Vector2(56.0, 30.0)
 	_menu_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_menu_button.tooltip_text = "메뉴 열기"
@@ -297,12 +297,12 @@ func _build() -> void:
 	toast_col.add_theme_constant_override("separation", 1)
 	_toast_panel.add_child(toast_col)
 
-	_toast_title_label = UiKit.make_label("", 11, ZONE_TEXT_COLOR)
+	_toast_title_label = UiKit.make_label("", 12, ZONE_TEXT_COLOR)
 	_toast_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_col.add_child(_toast_title_label)
 
-	_toast_subtitle_label = UiKit.make_label("", 9, UiKit.COLOR_TEXT_MUTED)
+	_toast_subtitle_label = UiKit.make_label("", 10, UiKit.COLOR_TEXT_MUTED)
 	_toast_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_subtitle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_subtitle_label.visible = false
