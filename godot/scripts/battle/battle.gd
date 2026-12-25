@@ -2086,15 +2086,19 @@ func _make_ally_card(i: int) -> PanelContainer:
 	top.add_theme_constant_override("separation", 3)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(top)
-	var name_label := UiKit.make_label("%s%s" % ["▶" if is_turn else "", str(mon.get("name", "?"))], 10,
+	## 차례는 금색 테두리·글자로 표시한다. 640px 화면에서 여섯 글자 이름이 들어가도록 ▶와 알약 여백을 뺀다.
+	var name_label := UiKit.make_label(str(mon.get("name", "?")), 10,
 		UiKit.COLOR_GOLD_SOFT if is_turn else (UiKit.COLOR_TEXT_DIM if dead else UiKit.COLOR_TEXT))
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(name_label)
-	top.add_child(_role_short_pill(str(a.get("role", BattleRules.get_role(mon))), 9))
-	top.add_child(_el_pill(el_id, 9))
+	for pill: PanelContainer in [_role_short_pill(str(a.get("role", BattleRules.get_role(mon))), 9), _el_pill(el_id, 9)]:
+		var pill_box: StyleBox = pill.get_theme_stylebox("panel")
+		pill_box.content_margin_left = 2
+		pill_box.content_margin_right = 2
+		top.add_child(pill)
 	var hp := int(mon.get("hp", 0))
 	var max_hp := maxi(1, int(mon.get("maxHp", 1)))
 	var ratio := float(hp) / float(max_hp)
@@ -2104,9 +2108,12 @@ func _make_ally_card(i: int) -> PanelContainer:
 	v.add_child(UiKit.make_bar(float(hp), float(max_hp), bar_col, 4.0))
 	var info := HBoxContainer.new()
 	v.add_child(info)
-	info.add_child(_level_hp_label(mon))
 	if int(a.get("shield", 0)) > 0 and not dead:
+		## 레벨까지 적으면 카드가 넓어져 옆 카드를 화면 밖으로 민다 — 보호막이 있는 동안은 HP만 적는다.
+		info.add_child(UiKit.make_label("HP %d/%d" % [hp, max_hp], 10, UiKit.COLOR_TEXT_MUTED))
 		info.add_child(UiKit.make_label("보호 %d" % int(a["shield"]), 10, UiKit.COLOR_CYAN_SOFT))
+	else:
+		info.add_child(_level_hp_label(mon))
 
 	UiKit.ignore_mouse_recursive(card)
 	if is_turn:

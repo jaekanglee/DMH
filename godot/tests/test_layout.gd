@@ -19,6 +19,7 @@ func _ready() -> void:
 	_test_phone_screens_are_bigger()
 	await _test_battle_dock_fits()
 	await _test_battle_cards_show_level()
+	await _test_battle_names_never_clip()
 	await _test_defense_ground_fills_screen()
 	for screen in SCREENS:
 		await _test_dex_detail_fits(screen)
@@ -82,15 +83,24 @@ func _test_battle_dock_fits() -> void:
 		vp.free()
 
 
+func _narrow_viewport() -> SubViewport:
+	## 창 크기에 기대면 카드 폭이 실행마다 달라진다 — 가장 좁은 640px로 고정한다.
+	var vp := SubViewport.new()
+	vp.size = SCREENS[0]
+	add_child(vp)
+	return vp
+
+
 func _test_battle_cards_show_level() -> void:
 	var ids: Array = GameData.species.keys()
 	for start in range(0, ids.size(), 5):
 		GameState.new_game()
 		for id in ids.slice(start, start + 5):
 			GameState.add_mon(BattleRules.make_mon(int(id), 50))
+		var vp := _narrow_viewport()
 		var b = BattlePacked.instantiate()
 		b.zone = "금빛마을"
-		add_child(b)
+		vp.add_child(b)
 		await _frames()
 		_check(_clipped(b).is_empty(), "deploy cards fit: %s" % [_clipped(b)])
 		b._begin_combat_phase()
@@ -100,7 +110,37 @@ func _test_battle_cards_show_level() -> void:
 		_check(_clipped(b).is_empty(), "combat cards fit: %s" % [_clipped(b)])
 		var texts: Array = b.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 		_check(texts.any(func(t: String) -> bool: return "Lv.50" in t and "HP" in t), "combat cards show level and hp")
-		b.free()
+		vp.free()
+
+
+func _test_battle_names_never_clip() -> void:
+	## 가장 빡빡한 카드(두 글자 속성·보호막·세 자리 HP)에서 여섯 글자 이름까지, 누구 차례든 다 보여야 한다.
+	GameState.new_game()
+	for i in range(5):
+		var mon := BattleRules.make_mon(7, 50)
+		mon["name"] = "여섯글자이름"
+		GameState.add_mon(mon)
+	var vp := _narrow_viewport()
+	var b = BattlePacked.instantiate()
+	b.zone = "금빛마을"
+	vp.add_child(b)
+	await _frames()
+	b._begin_combat_phase()
+	b.phase = "combat"
+	b.current_side = "ally"
+	for shielded in [1, 5]:
+		for i in range(5):
+			for k in range(5):
+				b.allies[k]["shield"] = 99 if k < shielded else 0
+			b.current_idx = i
+			b._refresh_ui()
+			await _frames()
+			_check(_clipped(b).is_empty(), "six-letter names fit on turn %d with %d shields: %s" % [i, shielded, _clipped(b)])
+			var right := 0.0
+			for l in b.find_child("Dock", true, false).find_children("*", "Label", true, false):
+				right = maxf(right, l.get_global_rect().end.x)
+			_check(right <= vp.size.x, "cards stay on screen on turn %d with %d shields (%.0f)" % [i, shielded, right])
+	vp.free()
 
 
 func _test_defense_ground_fills_screen() -> void:
