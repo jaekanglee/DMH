@@ -1,7 +1,7 @@
 {
   "meta": {
     "source": "index.html :: const SPECIES",
-    "count": 12,
+    "count": 50,
     "note": "harnessAnchor 좌표는 16x16 정규화 그리드 단위(원본 HTML의 drawHarnessOverlay 기준)."
   },
   "species": {
@@ -510,9 +510,9 @@
       "name": "반딧불이",
       "role": "support",
       "el": "electric",
-      "hp": 33,
-      "atk": 11,
-      "def": 8,
+      "hp": 42,
+      "atk": 12,
+      "def": 11,
       "spd": 14,
       "ivRange": {
         "hp": [
@@ -590,10 +590,10 @@
       "name": "호박여우",
       "role": "ranged",
       "el": "fire",
-      "hp": 40,
-      "atk": 13,
-      "def": 9,
-      "spd": 12,
+      "hp": 46,
+      "atk": 15,
+      "def": 11,
+      "spd": 13,
       "ivRange": {
         "hp": [
           5,
@@ -1002,6 +1002,2482 @@
           "y": 13.7,
           "spread": 2.6,
           "w": 2.8,
+          "h": 1.8
+        }
+      }
+    },
+    "13": {
+      "id": 13,
+      "name": "파도개구리",
+      "role": "tank",
+      "el": "water",
+      "hp": 54,
+      "atk": 13,
+      "def": 15,
+      "spd": 10,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "waterArrow",
+        "aquaPierce"
+      ],
+      "aoe": [
+        "splashWave",
+        "tidalCrash"
+      ],
+      "extraPouch": [
+        "iceShard",
+        "pebbleShot",
+        "blizzard"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 5.1,
+          "y": 3.5,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.2,
+          "y": 9.0,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 7.0,
+          "y": 10.6,
+          "spread": 3.8,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.7,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "14": {
+      "id": 14,
+      "name": "솔숲토끼",
+      "role": "tank",
+      "el": "grass",
+      "hp": 56,
+      "atk": 13,
+      "def": 14,
+      "spd": 11,
+      "ivRange": {
+        "hp": [
+          10,
+          31
+        ],
+        "atk": [
+          5,
+          28
+        ],
+        "def": [
+          7,
+          30
+        ]
+      },
+      "single": [
+        "tackle",
+        "leafDart",
+        "vineSnap"
+      ],
+      "aoe": [
+        "leafStorm",
+        "thornField"
+      ],
+      "extraPouch": [
+        "quickFang",
+        "pebbleShot",
+        "quake"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.6,
+          "y": 5.5,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.6,
+          "y": 11.0,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.4,
+          "y": 12.6,
+          "spread": 5.3,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.1,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "15": {
+      "id": 15,
+      "name": "아홉불여우",
+      "role": "ranged",
+      "el": "fire",
+      "hp": 56,
+      "atk": 18,
+      "def": 13,
+      "spd": 16,
+      "ivRange": {
+        "hp": [
+          7,
+          30
+        ],
+        "atk": [
+          12,
+          31
+        ],
+        "def": [
+          5,
+          28
+        ]
+      },
+      "single": [
+        "emberShot",
+        "flameSpear",
+        "quickFang"
+      ],
+      "aoe": [
+        "fireRing",
+        "lavaBurst"
+      ],
+      "extraPouch": [
+        "shadowClaw",
+        "darkPulse",
+        "dragonClaw"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 3.6,
+          "y": 4.1,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.6,
+          "y": 9.6,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.4,
+          "y": 11.2,
+          "spread": 2.3,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.1,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "16": {
+      "id": 16,
+      "name": "바위거인",
+      "role": "tank",
+      "el": "ground",
+      "hp": 58,
+      "atk": 14,
+      "def": 19,
+      "spd": 6,
+      "ivRange": {
+        "hp": [
+          9,
+          31
+        ],
+        "atk": [
+          6,
+          29
+        ],
+        "def": [
+          12,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "pebbleShot",
+        "bite"
+      ],
+      "aoe": [
+        "quake",
+        "lavaBurst"
+      ],
+      "extraPouch": [
+        "emberShot",
+        "vineSnap"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 7.4,
+          "y": 1.8,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.1,
+          "y": 7.3,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.9,
+          "y": 8.9,
+          "spread": 6.1,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.6,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "17": {
+      "id": 17,
+      "name": "눈꽃강아지",
+      "role": "ranged",
+      "el": "ice",
+      "hp": 33,
+      "atk": 10,
+      "def": 8,
+      "spd": 11,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          6,
+          29
+        ],
+        "def": [
+          3,
+          25
+        ]
+      },
+      "single": [
+        "tackle",
+        "iceShard",
+        "quickFang"
+      ],
+      "aoe": [
+        "blizzard",
+        "splashWave"
+      ],
+      "extraPouch": [
+        "bite",
+        "waterArrow"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.1,
+          "y": 3.1,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.2,
+          "y": 8.6,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.0,
+          "y": 10.2,
+          "spread": 2.8,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 5.7,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "18": {
+      "id": 18,
+      "name": "알껍질용",
+      "role": "tank",
+      "el": "dragon",
+      "hp": 36,
+      "atk": 11,
+      "def": 11,
+      "spd": 8,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          7,
+          30
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "dragonClaw",
+        "emberShot"
+      ],
+      "aoe": [
+        "starBreath",
+        "fireRing"
+      ],
+      "extraPouch": [
+        "bite",
+        "quake"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 5.2,
+          "y": 3.0,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.1,
+          "y": 8.5,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.9,
+          "y": 10.1,
+          "spread": 3.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.6,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "19": {
+      "id": 19,
+      "name": "물방울해파리",
+      "role": "support",
+      "el": "water",
+      "hp": 34,
+      "atk": 8,
+      "def": 9,
+      "spd": 9,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          2,
+          24
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "waterArrow",
+        "starHeal",
+        "aquaPierce"
+      ],
+      "aoe": [
+        "splashWave",
+        "healRain"
+      ],
+      "extraPouch": [
+        "iceShard",
+        "tidalCrash"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 7.4,
+          "y": 3.0,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.0,
+          "y": 8.5,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.8,
+          "y": 10.1,
+          "spread": 6.1,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.5,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "20": {
+      "id": 20,
+      "name": "달빛해파리",
+      "role": "support",
+      "el": "water",
+      "hp": 46,
+      "atk": 12,
+      "def": 13,
+      "spd": 12,
+      "ivRange": {
+        "hp": [
+          6,
+          30
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          6,
+          30
+        ]
+      },
+      "single": [
+        "waterArrow",
+        "starHeal",
+        "aquaPierce"
+      ],
+      "aoe": [
+        "healRain",
+        "tidalCrash"
+      ],
+      "extraPouch": [
+        "iceShard",
+        "splashWave"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 7.2,
+          "y": 1.6,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.9,
+          "y": 7.1,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.7,
+          "y": 8.7,
+          "spread": 5.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.4,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "21": {
+      "id": 21,
+      "name": "모래도마뱀",
+      "role": "ranged",
+      "el": "ground",
+      "hp": 34,
+      "atk": 11,
+      "def": 9,
+      "spd": 11,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          6,
+          29
+        ],
+        "def": [
+          4,
+          27
+        ]
+      },
+      "single": [
+        "tackle",
+        "pebbleShot",
+        "quickFang"
+      ],
+      "aoe": [
+        "quake",
+        "fireRing"
+      ],
+      "extraPouch": [
+        "bite",
+        "emberShot"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.2,
+          "y": 2.5,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.4,
+          "y": 8.0,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.2,
+          "y": 9.6,
+          "spread": 2.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 5.9,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "22": {
+      "id": 22,
+      "name": "사막도마뱀",
+      "role": "ranged",
+      "el": "ground",
+      "hp": 46,
+      "atk": 16,
+      "def": 12,
+      "spd": 14,
+      "ivRange": {
+        "hp": [
+          6,
+          30
+        ],
+        "atk": [
+          9,
+          31
+        ],
+        "def": [
+          5,
+          28
+        ]
+      },
+      "single": [
+        "pebbleShot",
+        "quickFang",
+        "flameSpear"
+      ],
+      "aoe": [
+        "quake",
+        "lavaBurst"
+      ],
+      "extraPouch": [
+        "bite",
+        "dragonClaw"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.4,
+          "y": 3.1,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.5,
+          "y": 8.6,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.3,
+          "y": 10.2,
+          "spread": 3.1,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.0,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "23": {
+      "id": 23,
+      "name": "그림자박쥐",
+      "role": "ranged",
+      "el": "dark",
+      "hp": 36,
+      "atk": 13,
+      "def": 7,
+      "spd": 15,
+      "ivRange": {
+        "hp": [
+          3,
+          27
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          2,
+          23
+        ]
+      },
+      "single": [
+        "bite",
+        "shadowClaw",
+        "quickFang"
+      ],
+      "aoe": [
+        "darkPulse",
+        "shockWave"
+      ],
+      "extraPouch": [
+        "sparkShot",
+        "blizzard"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.4,
+          "y": 9.3,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.3,
+          "y": 14.8,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 7.1,
+          "y": 15.0,
+          "spread": 5.1,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.8,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "24": {
+      "id": 24,
+      "name": "솜털양",
+      "role": "support",
+      "el": "neutral",
+      "hp": 42,
+      "atk": 8,
+      "def": 11,
+      "spd": 8,
+      "ivRange": {
+        "hp": [
+          7,
+          31
+        ],
+        "atk": [
+          2,
+          24
+        ],
+        "def": [
+          5,
+          29
+        ]
+      },
+      "single": [
+        "tackle",
+        "starHeal",
+        "quickFang"
+      ],
+      "aoe": [
+        "lightVeil",
+        "leafStorm"
+      ],
+      "extraPouch": [
+        "vineSnap",
+        "leafDart"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 5.6,
+          "y": 2.3,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.1,
+          "y": 7.8,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.9,
+          "y": 9.4,
+          "spread": 4.3,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.6,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "25": {
+      "id": 25,
+      "name": "뭉게양",
+      "role": "support",
+      "el": "neutral",
+      "hp": 52,
+      "atk": 11,
+      "def": 16,
+      "spd": 11,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "tackle",
+        "starHeal",
+        "quickFang"
+      ],
+      "aoe": [
+        "lightVeil",
+        "healRain"
+      ],
+      "extraPouch": [
+        "vineSnap",
+        "leafStorm"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 5.6,
+          "y": 2.3,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.0,
+          "y": 7.8,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.8,
+          "y": 9.4,
+          "spread": 4.3,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.5,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "26": {
+      "id": 26,
+      "name": "보따리쥐",
+      "role": "ranged",
+      "el": "neutral",
+      "hp": 43,
+      "atk": 14,
+      "def": 11,
+      "spd": 16,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          3,
+          25
+        ]
+      },
+      "single": [
+        "quickFang",
+        "bite",
+        "pebbleShot"
+      ],
+      "aoe": [
+        "quake",
+        "darkPulse"
+      ],
+      "extraPouch": [
+        "shadowClaw",
+        "emberShot"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 5.6,
+          "y": 4.0,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.3,
+          "y": 9.5,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.1,
+          "y": 11.1,
+          "spread": 4.3,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 5.8,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "27": {
+      "id": 27,
+      "name": "도토리곰",
+      "role": "tank",
+      "el": "neutral",
+      "hp": 44,
+      "atk": 11,
+      "def": 11,
+      "spd": 7,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "quickFang",
+        "vineSnap"
+      ],
+      "aoe": [
+        "quake",
+        "leafStorm"
+      ],
+      "extraPouch": [
+        "bite",
+        "pebbleShot"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.9,
+          "y": 3.0,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.7,
+          "y": 8.5,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.5,
+          "y": 10.1,
+          "spread": 5.6,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.2,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "28": {
+      "id": 28,
+      "name": "화롯불곰",
+      "role": "tank",
+      "el": "fire",
+      "hp": 58,
+      "atk": 14,
+      "def": 15,
+      "spd": 8,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "flameSpear",
+        "quickFang"
+      ],
+      "aoe": [
+        "fireRing",
+        "lavaBurst"
+      ],
+      "extraPouch": [
+        "bite",
+        "quake"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.2,
+          "y": 2.1,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.1,
+          "y": 7.6,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.9,
+          "y": 9.2,
+          "spread": 4.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.6,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "29": {
+      "id": 29,
+      "name": "천둥표범",
+      "role": "ranged",
+      "el": "electric",
+      "hp": 50,
+      "atk": 18,
+      "def": 11,
+      "spd": 19,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          3,
+          25
+        ]
+      },
+      "single": [
+        "sparkShot",
+        "voltFang",
+        "quickFang"
+      ],
+      "aoe": [
+        "shockWave",
+        "thunderNova"
+      ],
+      "extraPouch": [
+        "bite",
+        "shadowClaw",
+        "starBreath"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 3.2,
+          "y": 4.0,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.9,
+          "y": 9.5,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.7,
+          "y": 11.1,
+          "spread": 1.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.4,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "30": {
+      "id": 30,
+      "name": "찌릿도치",
+      "role": "tank",
+      "el": "electric",
+      "hp": 38,
+      "atk": 10,
+      "def": 12,
+      "spd": 10,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "sparkShot",
+        "voltFang"
+      ],
+      "aoe": [
+        "shockWave",
+        "quake"
+      ],
+      "extraPouch": [
+        "pebbleShot",
+        "quickFang"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 5.4,
+          "y": 2.6,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.0,
+          "y": 8.1,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.8,
+          "y": 9.7,
+          "spread": 4.1,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.5,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "31": {
+      "id": 31,
+      "name": "번개도치",
+      "role": "tank",
+      "el": "electric",
+      "hp": 52,
+      "atk": 13,
+      "def": 16,
+      "spd": 13,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "sparkShot",
+        "voltFang"
+      ],
+      "aoe": [
+        "shockWave",
+        "thunderNova"
+      ],
+      "extraPouch": [
+        "pebbleShot",
+        "quake"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.9,
+          "y": 4.8,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.9,
+          "y": 10.3,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.7,
+          "y": 11.9,
+          "spread": 3.6,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.4,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "32": {
+      "id": 32,
+      "name": "별등불이",
+      "role": "support",
+      "el": "electric",
+      "hp": 52,
+      "atk": 14,
+      "def": 14,
+      "spd": 17,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "sparkShot",
+        "starHeal",
+        "voltFang"
+      ],
+      "aoe": [
+        "lightVeil",
+        "thunderNova"
+      ],
+      "extraPouch": [
+        "leafDart",
+        "healRain"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 3.2,
+          "y": 4.8,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 8.0,
+          "y": 10.3,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 7.8,
+          "y": 11.9,
+          "spread": 1.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 7.5,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "33": {
+      "id": 33,
+      "name": "달부엉이",
+      "role": "support",
+      "el": "dark",
+      "hp": 52,
+      "atk": 15,
+      "def": 14,
+      "spd": 14,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "shadowClaw",
+        "starHeal",
+        "bite"
+      ],
+      "aoe": [
+        "darkPulse",
+        "lightVeil"
+      ],
+      "extraPouch": [
+        "iceShard",
+        "blizzard"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.4,
+          "y": 2.6,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.9,
+          "y": 8.1,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.7,
+          "y": 9.7,
+          "spread": 5.1,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.4,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "34": {
+      "id": 34,
+      "name": "별밤박쥐",
+      "role": "ranged",
+      "el": "dark",
+      "hp": 45,
+      "atk": 17,
+      "def": 10,
+      "spd": 19,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          3,
+          25
+        ]
+      },
+      "single": [
+        "bite",
+        "shadowClaw",
+        "quickFang"
+      ],
+      "aoe": [
+        "darkPulse",
+        "shockWave"
+      ],
+      "extraPouch": [
+        "sparkShot",
+        "blizzard",
+        "dragonClaw"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.6,
+          "y": 7.8,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.3,
+          "y": 13.3,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 7.1,
+          "y": 14.9,
+          "spread": 5.3,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.8,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "35": {
+      "id": 35,
+      "name": "그늘거북",
+      "role": "tank",
+      "el": "dark",
+      "hp": 44,
+      "atk": 9,
+      "def": 14,
+      "spd": 5,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "bite",
+        "shadowClaw"
+      ],
+      "aoe": [
+        "darkPulse",
+        "quake"
+      ],
+      "extraPouch": [
+        "pebbleShot",
+        "waterArrow"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 3.2,
+          "y": 5.8,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.1,
+          "y": 11.3,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.9,
+          "y": 12.9,
+          "spread": 1.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.6,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "36": {
+      "id": 36,
+      "name": "그믐거북",
+      "role": "tank",
+      "el": "dark",
+      "hp": 60,
+      "atk": 12,
+      "def": 20,
+      "spd": 7,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "bite",
+        "shadowClaw",
+        "pebbleShot"
+      ],
+      "aoe": [
+        "darkPulse",
+        "quake"
+      ],
+      "extraPouch": [
+        "aquaPierce",
+        "tidalCrash"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 3.1,
+          "y": 6.8,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.9,
+          "y": 12.3,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.7,
+          "y": 13.9,
+          "spread": 1.8,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.4,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "37": {
+      "id": 37,
+      "name": "눈펭귄",
+      "role": "support",
+      "el": "ice",
+      "hp": 36,
+      "atk": 9,
+      "def": 10,
+      "spd": 9,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "iceShard",
+        "starHeal",
+        "waterArrow"
+      ],
+      "aoe": [
+        "blizzard",
+        "healRain"
+      ],
+      "extraPouch": [
+        "tackle",
+        "splashWave"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 7.1,
+          "y": 3.0,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.1,
+          "y": 8.5,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.9,
+          "y": 10.1,
+          "spread": 5.8,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.6,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "38": {
+      "id": 38,
+      "name": "빙하펭귄",
+      "role": "support",
+      "el": "ice",
+      "hp": 52,
+      "atk": 13,
+      "def": 15,
+      "spd": 12,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "iceShard",
+        "starHeal",
+        "aquaPierce"
+      ],
+      "aoe": [
+        "healRain",
+        "blizzard"
+      ],
+      "extraPouch": [
+        "waterArrow",
+        "tidalCrash"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.2,
+          "y": 3.0,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.7,
+          "y": 8.5,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.5,
+          "y": 10.1,
+          "spread": 4.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.2,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "39": {
+      "id": 39,
+      "name": "꼬마물범",
+      "role": "tank",
+      "el": "ice",
+      "hp": 46,
+      "atk": 9,
+      "def": 12,
+      "spd": 6,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "iceShard",
+        "waterArrow"
+      ],
+      "aoe": [
+        "blizzard",
+        "splashWave"
+      ],
+      "extraPouch": [
+        "bite",
+        "aquaPierce"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.2,
+          "y": 4.6,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.1,
+          "y": 10.1,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 5.9,
+          "y": 11.7,
+          "spread": 2.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 5.6,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "40": {
+      "id": 40,
+      "name": "빙산물범",
+      "role": "tank",
+      "el": "ice",
+      "hp": 62,
+      "atk": 13,
+      "def": 16,
+      "spd": 7,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "iceShard",
+        "bite",
+        "aquaPierce"
+      ],
+      "aoe": [
+        "blizzard",
+        "tidalCrash"
+      ],
+      "extraPouch": [
+        "tackle",
+        "quake"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.6,
+          "y": 5.3,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.7,
+          "y": 10.8,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.5,
+          "y": 12.4,
+          "spread": 3.3,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.2,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "41": {
+      "id": 41,
+      "name": "구름용",
+      "role": "support",
+      "el": "dragon",
+      "hp": 38,
+      "atk": 10,
+      "def": 10,
+      "spd": 11,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "tackle",
+        "starHeal",
+        "dragonClaw"
+      ],
+      "aoe": [
+        "starBreath",
+        "healRain"
+      ],
+      "extraPouch": [
+        "sparkShot",
+        "waterArrow"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.6,
+          "y": 2.6,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.0,
+          "y": 8.1,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 5.8,
+          "y": 9.7,
+          "spread": 3.3,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 5.5,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "42": {
+      "id": 42,
+      "name": "하늘용",
+      "role": "support",
+      "el": "dragon",
+      "hp": 54,
+      "atk": 15,
+      "def": 14,
+      "spd": 15,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "dragonClaw",
+        "starHeal",
+        "voltFang"
+      ],
+      "aoe": [
+        "lightVeil",
+        "starBreath"
+      ],
+      "extraPouch": [
+        "sparkShot",
+        "healRain",
+        "thunderNova"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.7,
+          "y": 3.8,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.6,
+          "y": 9.3,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.4,
+          "y": 10.9,
+          "spread": 3.4,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.1,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "43": {
+      "id": 43,
+      "name": "돌비늘용",
+      "role": "tank",
+      "el": "dragon",
+      "hp": 50,
+      "atk": 13,
+      "def": 16,
+      "spd": 7,
+      "ivRange": {
+        "hp": [
+          8,
+          31
+        ],
+        "atk": [
+          4,
+          27
+        ],
+        "def": [
+          8,
+          31
+        ]
+      },
+      "single": [
+        "tackle",
+        "dragonClaw",
+        "pebbleShot"
+      ],
+      "aoe": [
+        "quake",
+        "starBreath"
+      ],
+      "extraPouch": [
+        "bite",
+        "lavaBurst"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.2,
+          "y": 3.0,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.4,
+          "y": 8.5,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.2,
+          "y": 10.1,
+          "spread": 2.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 5.9,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "44": {
+      "id": 44,
+      "name": "불씨병아리",
+      "role": "support",
+      "el": "fire",
+      "hp": 32,
+      "atk": 9,
+      "def": 8,
+      "spd": 11,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "emberShot",
+        "starHeal",
+        "flameSpear"
+      ],
+      "aoe": [
+        "fireRing",
+        "lightVeil"
+      ],
+      "extraPouch": [
+        "quickFang",
+        "tackle"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.2,
+          "y": 4.6,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.6,
+          "y": 10.1,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.4,
+          "y": 11.7,
+          "spread": 4.9,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.1,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "45": {
+      "id": 45,
+      "name": "노을봉황",
+      "role": "support",
+      "el": "fire",
+      "hp": 50,
+      "atk": 15,
+      "def": 12,
+      "spd": 16,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "emberShot",
+        "starHeal",
+        "flameSpear"
+      ],
+      "aoe": [
+        "lightVeil",
+        "lavaBurst"
+      ],
+      "extraPouch": [
+        "quickFang",
+        "fireRing"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 5.6,
+          "y": 3.8,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.4,
+          "y": 9.3,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 7.2,
+          "y": 10.9,
+          "spread": 4.3,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.9,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "46": {
+      "id": 46,
+      "name": "콩선인장",
+      "role": "ranged",
+      "el": "grass",
+      "hp": 35,
+      "atk": 11,
+      "def": 10,
+      "spd": 7,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          3,
+          25
+        ]
+      },
+      "single": [
+        "tackle",
+        "leafDart",
+        "vineSnap"
+      ],
+      "aoe": [
+        "thornField",
+        "quake"
+      ],
+      "extraPouch": [
+        "pebbleShot",
+        "leafStorm"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 7.1,
+          "y": 3.5,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.3,
+          "y": 9.0,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 7.1,
+          "y": 10.6,
+          "spread": 5.8,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.8,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "47": {
+      "id": 47,
+      "name": "꽃선인장",
+      "role": "ranged",
+      "el": "grass",
+      "hp": 47,
+      "atk": 16,
+      "def": 14,
+      "spd": 10,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          3,
+          25
+        ]
+      },
+      "single": [
+        "leafDart",
+        "vineSnap",
+        "pebbleShot"
+      ],
+      "aoe": [
+        "thornField",
+        "leafStorm"
+      ],
+      "extraPouch": [
+        "quickFang",
+        "quake"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 7.9,
+          "y": 2.5,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.7,
+          "y": 8.0,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 7.5,
+          "y": 9.6,
+          "spread": 6.6,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 7.2,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "48": {
+      "id": 48,
+      "name": "물총새",
+      "role": "ranged",
+      "el": "water",
+      "hp": 32,
+      "atk": 12,
+      "def": 7,
+      "spd": 14,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          3,
+          25
+        ]
+      },
+      "single": [
+        "waterArrow",
+        "quickFang",
+        "aquaPierce"
+      ],
+      "aoe": [
+        "splashWave",
+        "leafStorm"
+      ],
+      "extraPouch": [
+        "iceShard",
+        "tackle"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 6.9,
+          "y": 3.1,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 6.8,
+          "y": 8.6,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 6.6,
+          "y": 10.2,
+          "spread": 5.6,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.3,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "49": {
+      "id": 49,
+      "name": "급류새",
+      "role": "ranged",
+      "el": "water",
+      "hp": 43,
+      "atk": 17,
+      "def": 10,
+      "spd": 18,
+      "ivRange": {
+        "hp": [
+          4,
+          28
+        ],
+        "atk": [
+          8,
+          31
+        ],
+        "def": [
+          3,
+          25
+        ]
+      },
+      "single": [
+        "waterArrow",
+        "aquaPierce",
+        "quickFang"
+      ],
+      "aoe": [
+        "splashWave",
+        "tidalCrash"
+      ],
+      "extraPouch": [
+        "iceShard",
+        "blizzard"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 4.6,
+          "y": 9.0,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.3,
+          "y": 14.5,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 7.1,
+          "y": 15.0,
+          "spread": 3.3,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.8,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
+          "h": 1.8
+        }
+      }
+    },
+    "50": {
+      "id": 50,
+      "name": "새싹두더지",
+      "role": "support",
+      "el": "ground",
+      "hp": 42,
+      "atk": 11,
+      "def": 12,
+      "spd": 11,
+      "ivRange": {
+        "hp": [
+          5,
+          29
+        ],
+        "atk": [
+          3,
+          25
+        ],
+        "def": [
+          4,
+          28
+        ]
+      },
+      "single": [
+        "tackle",
+        "starHeal",
+        "pebbleShot"
+      ],
+      "aoe": [
+        "quake",
+        "lightVeil"
+      ],
+      "extraPouch": [
+        "leafDart",
+        "vineSnap"
+      ],
+      "harnessAnchor": {
+        "head": {
+          "x": 7.4,
+          "y": 3.6,
+          "w": 6.1,
+          "h": 1.9
+        },
+        "body": {
+          "x": 7.3,
+          "y": 9.1,
+          "w": 7.2,
+          "h": 3.8
+        },
+        "gloves": {
+          "x": 7.1,
+          "y": 10.7,
+          "spread": 6.1,
+          "w": 2.2,
+          "h": 2.4
+        },
+        "legs": {
+          "x": 6.8,
+          "y": 13.8,
+          "spread": 2.6,
+          "w": 2.4,
           "h": 1.8
         }
       }

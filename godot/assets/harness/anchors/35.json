@@ -1,0 +1,67 @@
+{
+  "_generated_from": "godot/tools/build_harness_anchors.py가 godot/data/species.json(harnessAnchor)와 godot/data/harness.json(defaultAnchor)에서 생성한 파생 캐시 파일입니다. 직접 편집하지 말고 원본 JSON을 수정한 뒤 재생성하세요(--check로 드리프트 검사).",
+  "_units": "96×96 캔버스 픽셀 좌표(16×16 정규화 그리드 × 6). pos[0]=부위 가로 중심, pos[1]=부위 위쪽(top). spread=좌우 한 쌍 각각의 중심 오프셋(px). visible=false면 Stage 1 공통 레이어를 그리지 않으며(예: m5 gloves, m7 legs), Stage 2 오버라이드 PNG(res://assets/harness/{species_id}/{slot}.png)가 있으면 override=true로 판정되어 표시됩니다. override 값은 캐시 시점 힌트이며 런타임은 HarnessRig가 파일 존재 여부로 다시 판정합니다.",
+  "species_id": 35,
+  "name": "그늘거북",
+  "sprite": "res://assets/sprites/m35.png",
+  "canvas": [
+    96,
+    96
+  ],
+  "slots": {
+    "head": {
+      "pos": [
+        19.2,
+        34.8
+      ],
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "tintable": true,
+      "override": false
+    },
+    "body": {
+      "pos": [
+        42.6,
+        67.8
+      ],
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "tintable": true,
+      "override": false
+    },
+    "gloves": {
+      "pos": [
+        41.4,
+        77.4
+      ],
+      "spread": 11.4,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "tintable": true,
+      "override": false
+    },
+    "legs": {
+      "pos": [
+        39.6,
+        82.8
+      ],
+      "spread": 15.6,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "tintable": true,
+      "override": false
+    }
+  }
+}

@@ -6,6 +6,7 @@ extends Node
 const BattleRules := preload("res://scripts/battle/battle_rules.gd")
 const BattlePacked := preload("res://scenes/battle/Battle.tscn")
 const DefensePacked := preload("res://scenes/defense/Defense.tscn")
+const UiKit := preload("res://scripts/ui/ui_style.gd")
 
 var passed := 0
 var failed := 0
@@ -17,6 +18,7 @@ const SCREENS := [Vector2i(640, 360), Vector2i(640, 300)]
 
 func _ready() -> void:
 	_test_phone_screens_are_bigger()
+	_test_element_pills_readable()
 	await _test_battle_dock_fits()
 	await _test_battle_cards_show_level()
 	await _test_battle_names_never_clip()
@@ -51,6 +53,24 @@ func _clipped(root: Node) -> Array:
 func _frames() -> void:
 	for i in range(3):
 		await get_tree().process_frame
+
+
+func _luminance(c: Color) -> float:
+	var l := c.srgb_to_linear()
+	return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
+
+
+func _test_element_pills_readable() -> void:
+	## 속성 글자는 어두운 카드에서도, 차례가 온 금색 카드에서도 바탕과 구분돼야 한다(명도비 4.5).
+	for el_id in GameData.elements:
+		var pill := UiKit.make_element_pill(el_id, 9)
+		var bg: Color = (pill.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
+		var text: Color = pill.get_child(0).get_theme_color("font_color")
+		for card in [Color("#0f1720"), Color("#c79a12")]:
+			var a := _luminance(text) + 0.05
+			var b := _luminance(card.lerp(Color(bg, 1.0), bg.a)) + 0.05
+			_check(maxf(a, b) / minf(a, b) >= 4.5, "element %s readable (%.1f)" % [el_id, maxf(a, b) / minf(a, b)])
+		pill.free()
 
 
 func _test_phone_screens_are_bigger() -> void:

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""HarnessRig Stage 1 — 종별 앵커 캐시(anchors/{1..12}.json) 생성기 / 검증기.
+"""HarnessRig Stage 1 — 종별 앵커 캐시(anchors/{1..50}.json) 생성기 / 검증기.
 
 단일 진실 원천(single source of truth):
     godot/data/species.json  → species.{id}.harnessAnchor (16×16 정규화 그리드)
     godot/data/harness.json  → defaultAnchor (슬롯 누락 시 기본값)
 출력(파생 캐시, 직접 편집 금지):
-    godot/assets/harness/anchors/{1..12}.json
+    godot/assets/harness/anchors/{1..50}.json
 
 변환 규칙(index.html harnessAnchorFor()와 동일):
     own = species.harnessAnchor[slot]
@@ -133,8 +133,8 @@ def validate_docs(docs: dict[int, dict]) -> list[str]:
     """구조/범위/숨김 슬롯 불변식 검사. 문제 목록을 반환(비어 있으면 통과)."""
     errors: list[str] = []
 
-    if sorted(docs.keys()) != list(range(1, 13)):
-        errors.append(f"종 번호가 1..12가 아닙니다: {sorted(docs.keys())}")
+    if sorted(docs.keys()) != list(range(1, 51)):
+        errors.append(f"종 번호가 1..50이 아닙니다: {sorted(docs.keys())}")
 
     for sid, doc in sorted(docs.items()):
         if doc.get("canvas") != CANVAS:

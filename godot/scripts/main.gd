@@ -239,7 +239,6 @@ func _make_starter_card(species_id: int) -> PanelContainer:
 	var sp: Dictionary = GameData.get_species(species_id)
 	var el_id := str(sp.get("el", "neutral"))
 	var el_info: Dictionary = GameData.get_element(el_id)
-	var el_col: Color = Color.from_string(str(el_info.get("color", "#7d8590")), UiKit.COLOR_TEXT_DIM)
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(158, 0)
@@ -270,8 +269,7 @@ func _make_starter_card(species_id: int) -> PanelContainer:
 
 	var pill_center := CenterContainer.new()
 	col.add_child(pill_center)
-	pill_center.add_child(UiKit.make_pill(str(el_info.get("name", el_id)), 10, el_col, el_col,
-		Color(el_col.r, el_col.g, el_col.b, 0.22), 8))
+	pill_center.add_child(UiKit.make_element_pill(el_id, 10))
 
 	var stats := UiKit.make_label("생 %d · 공 %d · 방 %d · 속 %d" % [
 		int(sp.get("hp", 0)), int(sp.get("atk", 0)), int(sp.get("def", 0)), int(sp.get("spd", 0))

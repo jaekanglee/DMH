@@ -8,7 +8,7 @@ const RIG_SCENE := "res://scenes/gear/HarnessRig.tscn"
 const SPRITE_DIR := "res://assets/sprites/"
 
 const GRADES := ["C", "B", "A", "S"]
-const SPECIES_COUNT := 12
+const SPECIES_COUNT := 50
 
 const ROW_LABEL_WIDTH := 124.0
 const CELL_SIZE := Vector2(100.0, 104.0)

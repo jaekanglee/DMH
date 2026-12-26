@@ -156,7 +156,7 @@ func _refresh_detail() -> void:
 
 	var sp: Dictionary = GameData.get_species(selected_id)
 	var el_id := str(sp.get("el", ""))
-	_add_pill(pills, str(UiKit.element_info(el_id).get("name", el_id)), UiKit.element_color(el_id))
+	pills.add_child(UiKit.make_element_pill(el_id, 10))
 	_add_pill(pills, BattleRules.role_label(str(sp.get("role", ""))), UiKit.COLOR_TEXT_MUTED)
 
 	var zones: Array = GameData.spawn_zones(selected_id)

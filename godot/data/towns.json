@@ -75,7 +75,10 @@
         2,
         9,
         10,
-        7
+        7,
+        19,
+        39,
+        48
       ],
       "rewardMon": 4,
       "rewardSlot": "body"
@@ -112,7 +115,10 @@
         9,
         10,
         11,
-        12
+        12,
+        17,
+        37,
+        43
       ],
       "rewardMon": 10,
       "rewardSlot": "gloves"

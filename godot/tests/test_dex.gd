@@ -63,8 +63,8 @@ func _test_state() -> void:
 
 
 func _test_spawn_zones() -> void:
-	_check(GameData.spawn_zones(12) == ["별빛고원"], "zones: single zone")
-	_check(GameData.spawn_zones(7) == ["바람 들판길", "솔빛 숲길", "안개 숲길", "물결항구"], "zones: every zone in order")
+	_check(GameData.spawn_zones(41) == ["별빛고원"], "zones: single zone")
+	_check(GameData.spawn_zones(7) == ["바람 들판길", "솔빛 숲길", "물결항구"], "zones: every zone in order")
 	_check(GameData.spawn_zones(999).is_empty(), "zones: none")
 
 

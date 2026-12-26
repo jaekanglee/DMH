@@ -145,8 +145,8 @@ func _test_towns_json() -> void:
 	_eq_int(towns.size(), 3, "towns: 3 towns")
 	var expect := {
 		"gold": {"name": "금빛마을", "waveLv": [2, 4], "pool": [4, 5, 6, 7], "rewardMon": 1, "rewardSlot": "head"},
-		"harbor": {"name": "물결항구", "waveLv": [7, 10], "pool": [2, 9, 10, 7], "rewardMon": 4, "rewardSlot": "body"},
-		"highland": {"name": "별빛고원", "waveLv": [12, 16], "pool": [8, 9, 10, 11, 12], "rewardMon": 10, "rewardSlot": "gloves"},
+		"harbor": {"name": "물결항구", "waveLv": [7, 10], "pool": [2, 9, 10, 7, 19, 39, 48], "rewardMon": 4, "rewardSlot": "body"},
+		"highland": {"name": "별빛고원", "waveLv": [12, 16], "pool": [8, 9, 10, 11, 12, 17, 37, 43], "rewardMon": 10, "rewardSlot": "gloves"},
 	}
 	var all_coords_in_bounds := true
 	for tid in expect:
