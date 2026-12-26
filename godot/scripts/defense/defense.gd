@@ -7,7 +7,9 @@ extends Control
 ## · 4방향(상·하·좌·우) 외곽 등장 + 붉게 점멸하는 쉐브론 경고
 ## · 수비 자동 시전: 초 단위 쿨타임 = 스킬 cd × 0.72 · 적 2마리 이상이면 42% 확률로 범위 스킬
 ## · 지휘 스킬: 반경 78 · 범위 안의 모든 습격 적 HP -24 (범위 안에 적이 0마리면 사용 횟수·쿨타임 소비 없이 안내만) · 쿨타임 8초 · 1x/2x 배속
-## · 평가(0~100): HP 35 + 최소 침범 거리 25 + 시간 20 + 스킬 절제 20 → S/A/B/C
+## · 거대 보스: 첫 방어를 이긴 뒤부터, 무리를 다 잡으면 1마리 등장. 체력 절반에서 보호막 → 궁극기로 깨면 잠시 멈춘다
+## · 융합 궁극기: 수비대가 스킬을 쓸 때마다 게이지가 차고, 가득 차면 버튼 한 번에 전원 참여. 절제 점수는 깎지 않는다
+## · 평가(0~100, 보스전 시간·보스 거리는 제외): HP 35 + 최소 침범 거리 25 + 시간 20 + 스킬 절제 20 → S/A/B/C
 ## · 보상: 골드 · 파티 EXP(습격 레벨 비례)/신뢰도 +2 · 등급별 확률 하네스 드롭(미드롭 +40G) · 수호 도트몬 합류(파티 6마리↑ +80G)
 ## 결과는 defense_finished(result)로 Main에 알린다.
 
@@ -43,6 +45,25 @@ const COMMAND_COOLDOWN := 8.0
 const INITIAL_SPAWN_TIMER := 0.4
 const COMMAND_EMPTY_NOTICE := "범위 안에 습격 적이 없어요!"
 const NOTICE_SECONDS := 1.6
+## 거대 보스 — 체력은 출전 수에 비례한다. 느리게 걸어와 코어 옆에 버티고 때린다.
+const BOSS_HP_MULT := 3
+const BOSS_SPEED := 2.8
+const BOSS_REACH := 24.0
+const BOSS_HIT_SECONDS := 3.0
+const BOSS_SHIELD_HP := 0.5
+const BOSS_SHIELD_SECONDS := 10.0
+const BOSS_SHIELD_TAKEN := 0.2
+const BOSS_STUN_SECONDS := 4.0
+const BOSS_STUN_TAKEN := 1.5
+const BOSS_GOLD_MULT := 1.3
+const BOSS_SCALE := 0.6
+const ULT_MAX := 100.0
+## 스킬 1번에 차는 게이지 = ULT_GAIN ÷ 출전 수
+const ULT_GAIN := 8.0
+const ULT_RAIDER_RATIO := 0.3
+const ULT_BOSS_RATIO := 0.12
+## 융합 배율이 이 값일 때 위 비율만큼 깎는다.
+const ULT_BASE_MULT := 1.5
 const DEFENDER_SCALE := 0.27
 const RAIDER_SCALE := 0.3125
 
@@ -66,6 +87,12 @@ var elapsed: float = 0.0
 var min_dist: float = 90.0
 var skill_uses: int = 0
 var command_cd: float = 0.0
+var ult_gauge: float = 0.0
+## enemies에도 들어 있는 보스. 나오기 전에는 비어 있다.
+var boss: Dictionary = {}
+var boss_enabled: bool = false
+## 무리를 다 잡은 시각. 시간 점수에 쓴다.
+var wave_time: float = 0.0
 
 var _anim_t: float = 0.0
 var _field = null
@@ -77,6 +104,7 @@ var _notice_label: Label = null
 var _notice_t: float = 0.0
 var _speed_btn: Button = null
 var _command_btn: Button = null
+var _ult_btn: Button = null
 
 
 static func raider_hp(level: int) -> int:
@@ -186,6 +214,14 @@ func _build_hud() -> void:
 	_info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_panel.add_child(_info_label)
 
+	_ult_btn = UiKit.make_button("궁극기", true)
+	_ult_btn.add_theme_font_size_override("font_size", 11)
+	_ult_btn.custom_minimum_size = Vector2(78, 26)
+	## 누를 수 있을 때(normal)만 금색으로 빛난다.
+	_ult_btn.add_theme_stylebox_override("normal", UiKit.style_box(UiKit.COLOR_GOLD, 2, 10, Color(0.98, 0.8, 0.08, 0.45), 8, 3))
+	_ult_btn.pressed.connect(_use_ult)
+	bottom.add_child(_ult_btn)
+
 	_command_btn = UiKit.make_button("지휘 스킬", true)
 	_command_btn.add_theme_font_size_override("font_size", 11)
 	_command_btn.custom_minimum_size = Vector2(78, 26)
@@ -248,6 +284,8 @@ func _start_defense() -> void:
 	elapsed = 0.0
 	min_dist = 90.0
 	skill_uses = 0
+	## 첫 할 일 안내로 처음 막을 때는 보스 없이 끝낸다.
+	boss_enabled = bool(GameState.guide.get("defended", false))
 	for i in range(2):
 		if to_spawn > 0:
 			_spawn_raider()
@@ -312,6 +350,76 @@ func _spawn_raider() -> void:
 	spawned += 1
 
 
+func _spawn_boss() -> void:
+	wave_time = elapsed
+	var sp_id := int(town["giant"])
+	var sp: Dictionary = GameData.get_species(sp_id)
+	var lv := int(town["waveLv"][1])
+	var max_hp := raider_hp(lv) * BOSS_HP_MULT * defenders.size()
+	## 느리고 커서 위·아래에서 나오면 한참 화면 밖에 걸린다. 좌우에서만 나온다.
+	var pos: Vector2 = [Vector2(-18.0, CORE_Y), Vector2(178.0, CORE_Y)].pick_random()
+	boss = {
+		"speciesId": sp_id,
+		"name": "거대 %s" % str(sp["name"]),
+		"el": str(sp["el"]),
+		"level": lv,
+		"x": pos.x,
+		"y": pos.y,
+		"hp": max_hp,
+		"maxHp": max_hp,
+		"speed": BOSS_SPEED,
+		"hitFlash": 0.0,
+		"hit": 0.0,
+		"shield": 0.0,
+		"shielded": false,
+		"stun": 0.0,
+		"view": null,
+	}
+	var v = UnitViewScript.new()
+	_field.add_child(v)
+	v.position = pos
+	v.ally = false
+	v.hp_width = 44.0
+	v.hp_height = 5.0
+	v.hp_offset_y = -41.0
+	v.hp_fixed_color = Color(1.0, 0.302, 0.302, 1.0)
+	v.shadow_size = Vector2(26.0, 9.0)
+	v.shadow_y = 24.0
+	v.setup(boss, BOSS_SCALE, 1, true)
+	boss["view"] = v
+	enemies.append(boss)
+	_field.boss = boss
+	Sound.play("alarm")
+	_show_notice("%s 등장!" % boss["name"], 18)
+
+
+func _step_boss(dist: float, dt: float) -> bool:
+	## 보호막·기절 시간을 줄이고, 코어 옆이면 때린다. 걸어가야 하면 true.
+	boss["shield"] = maxf(0.0, float(boss["shield"]) - dt)
+	if float(boss["stun"]) > 0.0:
+		boss["stun"] = maxf(0.0, float(boss["stun"]) - dt)
+		return false
+	if dist >= BOSS_REACH:
+		return true
+	boss["hit"] = float(boss["hit"]) - dt
+	if float(boss["hit"]) <= 0.0:
+		boss["hit"] = BOSS_HIT_SECONDS
+		core_hp -= 8.0 + float(boss["level"]) * 2.0
+		Sound.play("hurt")
+	return false
+
+
+func _check_boss_shield() -> void:
+	if boss.is_empty() or bool(boss["shielded"]):
+		return
+	var hp := float(boss["hp"])
+	if hp > 0.0 and hp <= float(boss["maxHp"]) * BOSS_SHIELD_HP:
+		boss["shielded"] = true
+		boss["shield"] = BOSS_SHIELD_SECONDS
+		Sound.play("resist")
+		_show_notice("보스가 보호막을 켰어요! 궁극기로 깨요!")
+
+
 func _process(delta: float) -> void:
 	_anim_t += delta
 	_field.anim_t = _anim_t
@@ -345,9 +453,12 @@ func _process(delta: float) -> void:
 		var dist := sqrt(dx * dx + dy * dy)
 		if dist < 0.001:
 			dist = 1.0
-		if dist < min_dist:
+		var is_boss: bool = is_same(e, boss)
+		if dist < min_dist and not is_boss:
 			min_dist = dist
-		if dist < CORE_HIT_RADIUS:
+		if is_boss and not _step_boss(dist, dt):
+			e["view"].refresh_hp()
+		elif dist < CORE_HIT_RADIUS:
 			Sound.play("hurt")
 			core_hp -= 8.0 + float(e["level"]) * 2.0
 			_remove_enemy_at(i, false)
@@ -367,6 +478,8 @@ func _process(delta: float) -> void:
 		if float(d["cd"]) <= 0.0 and not enemies.is_empty():
 			_defender_cast(d)
 
+	_check_boss_shield()
+
 	# 쓰러뜨린 적 정리
 	for i in range(enemies.size() - 1, -1, -1):
 		if float(enemies[i]["hp"]) <= 0.0:
@@ -384,7 +497,10 @@ func _process(delta: float) -> void:
 	if core_hp <= 0.0:
 		_finish_lose()
 	elif to_spawn == 0 and enemies.is_empty():
-		_finish_win()
+		if boss_enabled and boss.is_empty():
+			_spawn_boss()
+		else:
+			_finish_win()
 
 
 func _remove_enemy_at(i: int, was_killed: bool) -> void:
@@ -396,7 +512,8 @@ func _remove_enemy_at(i: int, was_killed: bool) -> void:
 		v.queue_free()
 	enemies.remove_at(i)
 	if was_killed:
-		killed += 1
+		if not is_same(e, boss):
+			killed += 1
 		Sound.play("hit")
 
 
@@ -426,6 +543,7 @@ func _defender_cast(d: Dictionary) -> void:
 	var sk: Dictionary = GameData.get_skill(sk_id)
 	var col := _el_color(str(sk.get("el", "neutral")))
 	d["cd"] = (float(sk.get("cd", 2.4)) if not sk.is_empty() else 2.4) * DEFENDER_CD_SCALE
+	ult_gauge = minf(ULT_MAX, ult_gauge + ULT_GAIN / float(defenders.size()))
 	d["pulse"] = 0.25
 	var dv = d.get("view")
 	if dv != null and is_instance_valid(dv):
@@ -448,16 +566,26 @@ func _defender_cast(d: Dictionary) -> void:
 			if dd <= r:
 				var mult: float = GameData.element_multiplier(el, str(e["el"]))
 				var dmg := maxf(4.0, float(round((float(mon.get("atk", 5)) * 0.9 + power * 0.42) * mult)))
-				e["hp"] = float(e["hp"]) - dmg
+				_hurt(e, dmg)
 				e["hitFlash"] = 0.14
 				_flash_enemy(e)
 	else:
 		effects.append({"type": "line", "x1": float(d["x"]), "y1": float(d["y"]), "x2": float(target["x"]), "y2": float(target["y"]), "col": col, "t": 0.2})
 		var mult2: float = GameData.element_multiplier(el, str(target["el"]))
 		var dmg2 := maxf(5.0, float(round((float(mon.get("atk", 5)) * 1.15 + power * 0.5) * mult2)))
-		target["hp"] = float(target["hp"]) - dmg2
+		_hurt(target, dmg2)
 		target["hitFlash"] = 0.14
 		_flash_enemy(target)
+
+
+func _hurt(e: Dictionary, dmg: float) -> void:
+	## 수비대 공격 피해. 보스는 보호막 중에는 덜, 기절 중에는 더 받는다.
+	if is_same(e, boss):
+		if float(boss["shield"]) > 0.0:
+			dmg *= BOSS_SHIELD_TAKEN
+		elif float(boss["stun"]) > 0.0:
+			dmg *= BOSS_STUN_TAKEN
+	e["hp"] = float(e["hp"]) - dmg
 
 
 func _castable(ids: Array) -> Array:
@@ -488,10 +616,11 @@ func _command_targets() -> Array[Dictionary]:
 	return in_range
 
 
-func _show_notice(text: String) -> void:
+func _show_notice(text: String, font_size: int = 11) -> void:
 	_notice_t = NOTICE_SECONDS if text != "" else 0.0
 	if _notice_label != null:
 		_notice_label.text = text
+		_notice_label.add_theme_font_size_override("font_size", font_size)
 		_notice_label.visible = text != ""
 
 
@@ -517,6 +646,31 @@ func _use_command_skill() -> void:
 	_update_hud_numbers()
 
 
+func _use_ult() -> void:
+	## 융합 궁극기: 수비대 전원의 속성으로 이름·색·배율을 정하고 화면의 모든 적을 때린다.
+	if finished or ult_gauge < ULT_MAX or enemies.is_empty():
+		return
+	ult_gauge = 0.0
+	var ult := BattleRules.resolve_fusion_ult(defenders.map(func(d: Dictionary) -> Dictionary: return d["mon"]))
+	var mult := float(ult["mult"]) / ULT_BASE_MULT
+	Sound.play("ult")
+	_show_notice("%s!" % str(ult["name"]), 18)
+	effects.append({"type": "aoe", "x": CORE_X, "y": CORE_Y, "r": 170.0, "col": Color.from_string(str(ult["col1"]), UiKit.COLOR_GOLD), "t": 0.6})
+	effects.append({"type": "aoe", "x": CORE_X, "y": CORE_Y, "r": 100.0, "col": Color.from_string(str(ult["col2"]), UiKit.COLOR_CYAN), "t": 0.6})
+	for d in defenders:
+		d["view"].hop(-10.0, 0.16)
+	for e in enemies:
+		var is_boss: bool = is_same(e, boss)
+		e["hp"] = float(e["hp"]) - float(e["maxHp"]) * (ULT_BOSS_RATIO if is_boss else ULT_RAIDER_RATIO) * mult
+		_flash_enemy(e)
+	if not boss.is_empty() and float(boss["shield"]) > 0.0:
+		boss["shield"] = 0.0
+		boss["stun"] = BOSS_STUN_SECONDS
+		Sound.play("super")
+		_show_notice("%s! 보호막이 깨졌어요!" % str(ult["name"]), 18)
+	_update_hud_numbers()
+
+
 func _toggle_speed() -> void:
 	if finished:
 		return
@@ -528,8 +682,13 @@ func _toggle_speed() -> void:
 func _update_hud_numbers() -> void:
 	if _chip_wave != null:
 		_chip_wave.text = "%s 방어 · %d/%d" % [str(town.get("name", town_id)), killed, wave_total]
+		if not boss.is_empty():
+			_chip_wave.text = str(boss["name"])
 	if _chip_core != null:
 		_chip_core.text = "코어 %d/%d" % [maxi(0, int(round(core_hp))), int(core_max)]
+	if _ult_btn != null:
+		_ult_btn.disabled = ult_gauge < ULT_MAX
+		_ult_btn.text = "궁극기 %d%%" % int(ult_gauge) if ult_gauge < ULT_MAX else "궁극기!"
 	if _command_btn != null:
 		_command_btn.disabled = command_cd > 0.0
 		_command_btn.text = "지휘 %d초" % ceili(command_cd) if command_cd > 0.0 else "지휘 스킬"
@@ -554,7 +713,7 @@ func _finish_win() -> void:
 	var hp_ratio := maxf(0.0, core_hp / core_max)
 	var hp_score := int(round(hp_ratio * 35.0))
 	var dist_score := int(round(clampf((min_dist - 8.0) / 48.0, 0.0, 1.0) * 25.0))
-	var time_score := int(round(clampf((48.0 - elapsed) / 34.0, 0.0, 1.0) * 20.0))
+	var time_score := int(round(clampf((48.0 - (elapsed if boss.is_empty() else wave_time)) / 34.0, 0.0, 1.0) * 20.0))
 	var skill_score := int(round(maxf(0.0, 20.0 - float(skill_uses) * 5.0)))
 	var total_score := hp_score + dist_score + time_score + skill_score
 	var thresholds: Dictionary = GameData.harness.get("gradeScoreThresholds", {"S": 85, "A": 70, "B": 52, "C": 0})
@@ -568,7 +727,7 @@ func _finish_win() -> void:
 
 	var raid_lv: Array = town.get("waveLv", [2, 4])
 	var average_level := (float(raid_lv[0]) + float(raid_lv[1])) * 0.5
-	var reward := int(round(raid_gold(wave_total, average_level) * (1.0 + float(total_score) / 150.0)))
+	var reward := int(round(raid_gold(wave_total, average_level) * (1.0 + float(total_score) / 150.0) * (1.0 if boss.is_empty() else BOSS_GOLD_MULT)))
 	GameState.add_gold(reward)
 	var learned_notes: Array[String] = []
 	for m in GameState.party:
@@ -624,6 +783,8 @@ func _finish_win() -> void:
 		harness_msg,
 		"%s · +%dG" % [mon_msg, reward],
 	]
+	if not boss.is_empty():
+		lines.insert(1, "%s 격파! 골드 +30%%" % boss["name"])
 	if not learned_notes.is_empty():
 		lines.append(" · ".join(learned_notes))
 	defense_finished.emit({
