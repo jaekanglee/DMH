@@ -374,11 +374,8 @@ func _refresh() -> void:
 
 	UiKit.clear_children(_meta_row)
 	var el_id := str(GameData.get_species(species_id).get("el", "neutral"))
-	var el_info := UiKit.element_info(el_id)
-	var el_col := UiKit.element_color(el_id)
 	_meta_row.add_child(UiKit.make_label("Lv.%d" % level, 12, UiKit.COLOR_TEXT_MUTED))
-	_meta_row.add_child(UiKit.make_pill(str(el_info.get("name", el_id)), 10, el_col, el_col,
-		Color(el_col.r, el_col.g, el_col.b, 0.22), 9))
+	_meta_row.add_child(UiKit.make_element_pill(el_id, 10, 9))
 	if bool(mon.get("rare", false)):
 		_meta_row.add_child(UiKit.make_rare_pill(10))
 

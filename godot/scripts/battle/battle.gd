@@ -194,9 +194,7 @@ func _el_color(el_id: String) -> Color:
 
 
 func _el_pill(el_id: String, font_size: int = 10) -> PanelContainer:
-	var info: Dictionary = GameData.get_element(el_id)
-	var col: Color = Color.from_string(str(info.get("color", "#7d8590")), UiKit.COLOR_TEXT_DIM)
-	return UiKit.make_pill(str(info.get("name", el_id)), font_size, col, col, Color(col.r, col.g, col.b, 0.22), 8)
+	return UiKit.make_element_pill(el_id, font_size)
 
 
 func _stage_pos(side: String, idx: int, count: int, formation_slot: int = -1) -> Vector2:

@@ -1331,10 +1331,16 @@ func _test_battle_flee() -> void:
 
 func _test_roles_data() -> void:
 	var expected := {1: "ranged", 2: "tank", 3: "tank", 4: "ranged", 5: "support", 6: "tank",
-		7: "support", 8: "ranged", 9: "support", 10: "ranged", 11: "ranged", 12: "ranged"}
+		7: "support", 8: "ranged", 9: "support", 10: "ranged", 11: "ranged", 12: "ranged",
+		13: "tank", 14: "tank", 15: "ranged", 16: "tank", 17: "ranged", 18: "tank", 19: "support",
+		20: "support", 21: "ranged", 22: "ranged", 23: "ranged", 24: "support", 25: "support", 26: "ranged",
+		27: "tank", 28: "tank", 29: "ranged", 30: "tank", 31: "tank", 32: "support", 33: "support",
+		34: "ranged", 35: "tank", 36: "tank", 37: "support", 38: "support", 39: "tank", 40: "tank",
+		41: "support", 42: "support", 43: "tank", 44: "support", 45: "support", 46: "ranged", 47: "ranged",
+		48: "ranged", 49: "ranged", 50: "support"}
 	var counts := {"tank": 0, "ranged": 0, "support": 0}
-	_eq_int(GameData.species_count(), 12, "role: 12 species loaded")
-	for sid in range(1, 13):
+	_eq_int(GameData.species_count(), 50, "role: 50 species loaded")
+	for sid in range(1, 51):
 		var role := str(expected[sid])
 		var sp: Dictionary = GameData.get_species(sid)
 		_eq_str(str(sp.get("role", "")), role, "role: species %d has role %s in species.json" % [sid, role])
@@ -1343,9 +1349,9 @@ func _test_roles_data() -> void:
 		_eq_str(BattleRules.preferred_row(role), "front" if role == "tank" else "back", "role: preferred_row(%s)" % role)
 		_eq_str(BattleRules.role_label(role), {"tank": "탱커", "ranged": "원딜", "support": "서포터"}[role], "role: label for %s" % role)
 		counts[role] = int(counts[role]) + 1
-	_eq_int(int(counts["tank"]), 3, "role: 3 tanks")
-	_eq_int(int(counts["ranged"]), 6, "role: 6 ranged")
-	_eq_int(int(counts["support"]), 3, "role: 3 supports")
+	_eq_int(int(counts["tank"]), 16, "role: 16 tanks")
+	_eq_int(int(counts["ranged"]), 18, "role: 18 ranged")
+	_eq_int(int(counts["support"]), 16, "role: 16 supports")
 	_eq_str(BattleRules.role_label("bogus"), "원딜", "role: unknown label falls back to 원딜")
 	_eq_str(BattleRules.get_role(999), "ranged", "role: unknown species falls back to ranged")
 	_eq_str(BattleRules.get_role({}), "ranged", "role: empty mon falls back to ranged")

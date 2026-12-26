@@ -7,6 +7,6 @@
     "pass": {"name": "번개 폭군", "species": 11, "level": 15, "zone": "별빛 산악로", "tile": [52, 20],
       "hp": 7.0, "atk": 1.7, "spd": 1.8, "minions": [6, 10], "minionLevel": 13, "grade": "A", "gold": 700},
     "highland": {"name": "금빛 용왕", "species": 12, "level": 19, "zone": "별빛고원", "tile": [72, 9],
-      "hp": 7.0, "atk": 2.2, "spd": 1.8, "minions": [9, 8], "minionLevel": 16, "grade": "S", "gold": 1200}
+      "hp": 7.0, "atk": 2.4, "spd": 1.8, "minions": [9, 8], "minionLevel": 16, "grade": "S", "gold": 1200}
   }
 }

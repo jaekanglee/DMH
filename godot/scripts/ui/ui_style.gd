@@ -163,6 +163,13 @@ static func make_label(text: String, font_size: int, color: Color = COLOR_TEXT) 
 	return label
 
 
+static func make_element_pill(el_id: String, font_size: int, radius: int = 8) -> PanelContainer:
+	## 어두운 카드와 금색 카드 양쪽에서 읽히도록, 속성색을 어둡게 깐 바탕에 밝힌 글자를 얹는다.
+	var col := element_color(el_id)
+	return make_pill(str(element_info(el_id).get("name", el_id)), font_size, col.lerp(Color.WHITE, 0.6), col,
+		Color(col.darkened(0.6), 0.9), radius)
+
+
 static func make_pill(text: String, font_size: int, text_color: Color, border: Color,
 		bg: Color, radius: int = 9) -> PanelContainer:
 	var pill := PanelContainer.new()
