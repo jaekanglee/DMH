@@ -1106,8 +1106,10 @@ func _give_boss_reward() -> String:
 	GameState.bosses[boss_id] = int(Time.get_unix_time_from_system())
 	var slot := str(BattleRules.SLOT_ORDER.pick_random())
 	var item := BattleRules.roll_harness(slot, str(boss["grade"]), str(boss["zone"]), float(boss["gearBonus"]))
-	GameState.add_harness(item)
+	var parts := GameState.add_harness(item)
 	var text := "보스 격파: %s! [%s] %s 하네스 획득 (%s)" % [boss["name"], boss["grade"], UiKit.slot_label(slot), UiKit.harness_stats_text(item)]
+	if parts >= 0:
+		text += "\n" + UiKit.overflow_text(parts)
 	var next_level := int(GameState.boss_now(boss_id)["level"])
 	if next_level > int(boss["level"]):
 		text += "\n다음에는 Lv.%d로 더 강해져서 돌아와요." % next_level

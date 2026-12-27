@@ -33,6 +33,15 @@ func _ready() -> void:
 	_test_workers_skip_defense()
 	_test_workers_do_not_count_as_fighters_in_world()
 	_test_defense_loss_costs_resources()
+	_test_new_facilities()
+	_test_facility_unlocks()
+	_test_assembly_keeps_craft_materials()
+	_test_enhance_stats()
+	_test_enhance_harness()
+	_test_dismantle()
+	_test_bag_overflow_dismantles()
+	_test_overflow_is_announced()
+	_test_enhanced_gear_save()
 	if had_save:
 		var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 		f.store_string(save_text)
@@ -66,7 +75,7 @@ func _stock(id: String) -> int:
 	return int(GameState.garden["stock"][id])
 
 
-# 종: 1 불여우(불) · 4 먼지쥐(무) · 5 이슬벌레(풀) · 6 조약돌이(땅)
+# 종: 1 불여우(불) · 2 (물) · 4 먼지쥐(무) · 5 이슬벌레(풀) · 6 조약돌이(땅) · 7 (번개) · 9 (어둠) · 10 (얼음) · 12 (용)
 
 func _test_unit_seconds() -> void:
 	_setup([6, 4])
@@ -276,3 +285,206 @@ func _test_defense_loss_costs_resources() -> void:
 	_eq([_stock("ore"), _stock("wood"), _stock("ingot")], [80, 8, 0], "defense loss: takes 20% of each resource")
 	_check("광석 -20" in "\n".join(got["lines"]), "defense loss: tells the player what was lost")
 	d.free()
+
+
+func _gear(slot: String, grade: String, hp: int = 10, atk: int = 3, def: int = 8) -> Dictionary:
+	return {"slot": slot, "grade": grade, "name": "시험 하네스", "hp": hp, "atk": atk, "def": def}
+
+
+func _rich() -> void:
+	GameState.gold = 100000
+	GameState.garden["stock"]["part"] = 100
+	GameState.garden["stock"]["crystal"] = 100
+
+
+func _test_new_facilities() -> void:
+	_setup([12, 2, 7, 4, 10, 9, 1])
+	for pair in [[0, "mine"], [1, "wood"], [2, "assemble"], [3, "assemble"]]:
+		_eq(GardenRules.unit_seconds(GameState.party[pair[0]], pair[1]), 30.0, "speed: %s fits %s" % [pair[0], pair[1]])
+	_eq(GardenRules.unit_seconds(GameState.party[4], "crystal"), 90.0, "speed: ice in the cave is 3x slower than a normal unit")
+	_eq(GardenRules.unit_seconds(GameState.party[5], "crystal"), 90.0, "speed: dark fits the cave")
+	_eq(GardenRules.unit_seconds(GameState.party[6], "crystal"), 180.0, "speed: others in the cave")
+	_eq(GardenRules.unit_seconds(GameState.party[6], "smelt"), 30.0, "speed: fire still smelts")
+	for id in ["part", "crystal"]:
+		_eq(_stock(id), 0, "new resource %s starts empty" % id)
+
+
+func _test_facility_unlocks() -> void:
+	_setup([4, 4, 4, 4])
+	for id in ["mine", "wood", "smelt"]:
+		_eq(int(GardenRules.facility(id)["bases"]), 1, "unlock: %s needs one base" % id)
+	var error := GameState.assign_job(1, "assemble", NOW)
+	_check("거점 2곳" in error, "unlock: assembly needs two bases (%s)" % error)
+	_check("거점 3곳" in GameState.assign_job(1, "crystal", NOW), "unlock: cave needs three bases")
+	GameState.claim_base("harbor")
+	_eq(GameState.assign_job(1, "assemble", NOW), "", "unlock: assembly opens with two")
+	_check(GameState.assign_job(2, "crystal", NOW) != "", "unlock: cave still shut with two")
+	GameState.claim_base("plateau")
+	_eq(GameState.assign_job(2, "crystal", NOW), "", "unlock: cave opens with three")
+	GameState.bases = {"gold": true}
+	GameState.tick_garden(NOW)
+	_eq(str(GameState.party[2]["job"]), "crystal", "unlock: assigned mons stay")
+	_eq(GameState.assign_job(2, "", NOW), "", "unlock: can still release")
+
+
+func _test_assembly_keeps_craft_materials() -> void:
+	_setup([4, 7])
+	GameState.claim_base("harbor")
+	GameState.assign_job(1, "assemble", NOW)
+	GameState.garden["stock"]["ingot"] = 18
+	GameState.garden["stock"]["wood"] = 45
+	GameState.tick_garden(NOW + 600)
+	_eq([_stock("part"), _stock("ingot"), _stock("wood")], [2, 16, 43], "assembly: A-grade materials are kept")
+
+
+func _test_enhance_stats() -> void:
+	var base := {"hp": 40, "atk": 3, "def": 8}
+	_eq(GardenRules.enhanced_stats(base, "body", 1), {"hp": 44, "atk": 3, "def": 9}, "enhance: +1 is 10%")
+	_eq(GardenRules.enhanced_stats(base, "body", 5), {"hp": 60, "atk": 5, "def": 12}, "enhance: +5 is 50% of the base")
+	var tiny := {"hp": 4, "atk": 4, "def": 4}
+	for slot in [["body", "hp"], ["gloves", "atk"], ["head", "def"], ["legs", "def"]]:
+		for plus in range(1, 6):
+			var now := GardenRules.enhanced_stats(tiny, slot[0], plus)
+			var before := GardenRules.enhanced_stats(tiny, slot[0], plus - 1)
+			_check(int(now[slot[1]]) > int(before[slot[1]]), "enhance: %s %s rises at +%d" % [slot[0], slot[1], plus])
+	var total := {"gold": 0, "part": 0, "crystal": 0}
+	var item := _gear("head", "C")
+	for i in range(5):
+		var step := GardenRules.enhance_cost(item)
+		total["gold"] += int(step["gold"])
+		for id in step["materials"]:
+			total[id] += int(step["materials"][id])
+		GardenRules.apply_enhance(item)
+	_eq(total, {"gold": 11200, "part": 30, "crystal": 12}, "enhance: total cost")
+	_eq(GardenRules.enhance_cost(item), {}, "enhance: nothing past +5")
+
+
+func _test_enhance_harness() -> void:
+	_setup([4, 4])
+	var item := _gear("body", "A", 40, 3, 8)
+	GameState.add_harness(item)
+	GameState.gold = 499
+	GameState.garden["stock"]["part"] = 2
+	_check(GameState.enhance_harness(item) != "", "enhance: not enough gold refused")
+	GameState.gold = 500
+	GameState.garden["stock"]["part"] = 1
+	_check(GameState.enhance_harness(item) != "", "enhance: not enough parts refused")
+	_eq([GameState.gold, _stock("part"), int(item.get("plus", 0))], [500, 1, 0], "enhance: refusal costs nothing")
+	GameState.garden["stock"]["part"] = 2
+	_eq(GameState.enhance_harness(item), "", "enhance: bag item")
+	_eq([GameState.gold, _stock("part"), int(item["plus"]), int(item["hp"])], [0, 0, 1, 44], "enhance: paid and raised")
+	_eq(item["base"], {"hp": 40, "atk": 3, "def": 8}, "enhance: base stats kept")
+	_check(GameState.enhance_harness(_gear("body", "A")) != "", "enhance: unknown item refused")
+	_rich()
+	_check(GameState.equip_harness(1, "body", 0), "enhance: equip")
+	var mon: Dictionary = GameState.party[1]
+	var max_hp := int(mon["maxHp"])
+	mon["hp"] = 0
+	_eq(GameState.enhance_harness(item), "", "enhance: worn item")
+	_eq(int(item["hp"]), 48, "enhance: from the base, not compounded")
+	_eq(int(mon["maxHp"]), max_hp + 4, "enhance: worn gear updates the wearer")
+	_eq(int(mon["hp"]), 0, "enhance: does not heal")
+	for i in range(3):
+		GameState.enhance_harness(item)
+	var gold := GameState.gold
+	_check(GameState.enhance_harness(item) != "", "enhance: +5 is the end")
+	_eq([GameState.gold, int(item["plus"])], [gold, 5], "enhance: max costs nothing")
+
+
+func _test_dismantle() -> void:
+	_setup([4])
+	for pair in [["C", 1], ["B", 2], ["A", 4], ["S", 8]]:
+		_eq(GardenRules.dismantle_parts(_gear("head", pair[0])), pair[1], "dismantle: %s" % pair[0])
+	var item := _gear("head", "C")
+	for i in range(3):
+		GardenRules.apply_enhance(item)
+	_eq(GardenRules.dismantle_parts(item), 7, "dismantle: half of the 12 parts spent comes back")
+	GameState.add_harness(item)
+	_check(GameState.dismantle_harness(3) != "", "dismantle: bad index")
+	GameState.garden["stock"]["part"] = 195
+	var error := GameState.dismantle_harness(0)
+	_check("가득" in error and GameState.harness_bag.size() == 1 and _stock("part") == 195, "dismantle: full stock refused (%s)" % error)
+	GameState.garden["stock"]["part"] = 10
+	_eq(GameState.dismantle_harness(0), "", "dismantle: ok")
+	_eq([GameState.harness_bag.size(), _stock("part")], [0, 17], "dismantle: item gone, parts gained")
+
+
+func _test_bag_overflow_dismantles() -> void:
+	_setup([4])
+	GameState.add_harness(_gear("head", "C"))  # 가장 오래된 C
+	var enhanced := _gear("head", "C")
+	GardenRules.apply_enhance(enhanced)
+	GameState.add_harness(enhanced)
+	GameState.add_harness(_gear("body", "C"))
+	while GameState.harness_bag.size() < GameState.MAX_HARNESS_BAG:
+		GameState.add_harness(_gear("head", "B"))
+	var oldest: Dictionary = GameState.harness_bag[-1]
+	_eq(GameState.add_harness(_gear("legs", "C")), 1, "overflow: parts from the dropped C")
+	_eq([GameState.harness_bag.size(), _stock("part")], [30, 1], "overflow: bag stays full")
+	_eq(str(GameState.harness_bag[0]["slot"]), "legs", "overflow: the new item is kept")
+	_check(not GameState.harness_bag.any(func(i: Dictionary) -> bool: return is_same(i, oldest)), "overflow: oldest of the lowest goes first")
+	GameState.add_harness(_gear("head", "S"))  # 방금 넣은 C(+0, 더 새것)보다 오래된 몸통 C가 먼저
+	_check(not GameState.harness_bag.any(func(i: Dictionary) -> bool: return i["slot"] == "body"), "overflow: unenhanced before enhanced")
+	_check(GameState.harness_bag.any(func(i: Dictionary) -> bool: return is_same(i, enhanced)), "overflow: enhanced C outlasts plain C")
+	GameState.garden["stock"]["part"] = 200
+	_eq(GameState.add_harness(_gear("head", "C")), 0, "overflow: parts stop at the cap")
+	_eq(_stock("part"), 200, "overflow: cap")
+	_setup([4])
+	_eq(GameState.add_harness(_gear("head", "C")), -1, "overflow: nothing while there is room")
+
+
+func _test_overflow_is_announced() -> void:
+	_setup([4], 5)
+	while GameState.harness_bag.size() < GameState.MAX_HARNESS_BAG:
+		GameState.add_harness(_gear("head", "C"))
+	var b = BattleScene.instantiate()
+	add_child(b)
+	b.boss_id = str(GameData.bosses.keys()[0])
+	var line: String = b._give_boss_reward()
+	_check("가방이 가득 차" in line and "부품 +1" in line, "overflow: boss reward says so (%s)" % line)
+	GameState.garden["stock"]["part"] = 200
+	line = b._give_boss_reward()
+	_check("창고도 가득" in line, "overflow: says so even when no parts fit (%s)" % line)
+	GameState.garden["stock"]["part"] = 0
+	b.free()
+	var said := false
+	for i in range(60):
+		var d = DefenseScene.instantiate()
+		add_child(d)
+		d.set_process(false)
+		var got := {}
+		d.defense_finished.connect(func(r: Dictionary) -> void: got.merge(r))
+		var parts := _stock("part")
+		d._finish_win()
+		if _stock("part") > parts:
+			said = "가방이 가득 차" in "\n".join(got["lines"])
+			d.free()
+			break
+		d.free()
+	_check(said, "overflow: defense reward says so")
+
+
+func _test_enhanced_gear_save() -> void:
+	_setup([4, 4])
+	var item := _gear("body", "A", 40, 3, 8)
+	GameState.add_harness(item)
+	GameState.add_harness(_gear("body", "C"))
+	_rich()
+	GameState.enhance_harness(item)
+	GameState.equip_harness(1, "body", 1)
+	var raw: Dictionary = JSON.parse_string(JSON.stringify(GameState.to_dict()))
+	GameState.new_game()
+	GameState.from_dict(raw)
+	var worn: Dictionary = GameState.party[1]["harness"]["body"]
+	_eq([worn["plus"], worn["base"], worn["hp"]], [1, {"hp": 40, "atk": 3, "def": 8}, 44], "save: enhanced gear restored")
+	_eq([_stock("part"), _stock("crystal")], [98, 100], "save: new resources restored")
+	_check(not GameState.harness_bag[0].has("plus"), "save: plain gear stays plain")
+	raw["party"][1]["harness"]["body"]["plus"] = 99
+	raw["harness_bag"][0]["plus"] = 2
+	raw["harness_bag"][0]["base"] = {"hp": "x"}
+	raw["garden"]["stock"].erase("part")
+	raw["garden"]["stock"].erase("crystal")
+	GameState.from_dict(raw)
+	_eq(GameState.party[1]["harness"]["body"]["plus"], 5, "save: plus clamped")
+	_check(not GameState.harness_bag[0].has("plus") and not GameState.harness_bag[0].has("base"), "save: broken base ignored")
+	_eq([_stock("part"), _stock("crystal")], [0, 0], "old save: no new resources yet")

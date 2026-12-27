@@ -589,12 +589,14 @@ func _finish_win() -> void:
 	if randf() < harness_rate:
 		var slot: String = str(BattleRules.SLOT_ORDER[randi() % BattleRules.SLOT_ORDER.size()])
 		var new_h := BattleRules.roll_harness(slot, grade, tname)
-		GameState.add_harness(new_h)
+		var parts := GameState.add_harness(new_h)
 		var slot_meta: Dictionary = GameData.harness.get("slots", {}).get(slot, {})
 		harness_msg = "하네스 획득! [%s] %s (%s: 생+%d 공+%d 방+%d)" % [
 			grade, str(new_h.get("name", "")), str(slot_meta.get("label", slot)),
 			int(new_h.get("hp", 0)), int(new_h.get("atk", 0)), int(new_h.get("def", 0))
 		]
+		if parts >= 0:
+			harness_msg += "\n" + UiKit.overflow_text(parts)
 	else:
 		GameState.add_gold(40)
 		harness_msg = "하네스 미드롭 (%d%% 확률) · 위로금 +40G" % int(round(harness_rate * 100.0))

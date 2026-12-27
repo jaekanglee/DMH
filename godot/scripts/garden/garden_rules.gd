@@ -7,6 +7,9 @@ extends RefCounted
 
 const STEP_SECONDS := 1.0
 const EPS := 1e-6
+const STATS := ["hp", "atk", "def"]
+## 부위의 주 능력치 — 강화할 때마다 최소 1은 오른다.
+const MAIN_STAT := {"body": "hp", "gloves": "atk", "head": "def", "legs": "def"}
 
 
 static func _config() -> Dictionary:
@@ -23,6 +26,10 @@ static func recipe(grade: String) -> Dictionary:
 
 static func resource_name(resource_id: String) -> String:
 	return str(_config()["resources"][resource_id]["name"])
+
+
+static func fits(facility_id: String, el: String) -> bool:
+	return facility(facility_id).get("els", []).has(el)
 
 
 static func new_garden() -> Dictionary:
@@ -59,9 +66,9 @@ static func unit_seconds(mon: Dictionary, facility_id: String) -> float:
 	var data := (Engine.get_main_loop() as SceneTree).root.get_node("GameData")
 	var el := str(data.get_species(int(mon.get("speciesId", 1))).get("el", ""))
 	var rate := 1.0 + float(cfg["levelBonus"]) * float(int(mon.get("level", 1)) - 1)
-	if el == str(facility(facility_id).get("el", "")):
+	if fits(facility_id, el):
 		rate *= float(cfg["aptitudeMult"])
-	return float(cfg["unitSeconds"]) / rate
+	return float(cfg["unitSeconds"]) * float(facility(facility_id).get("slow", 1.0)) / rate
 
 
 static func advance(garden: Dictionary, party: Array, seconds: float) -> void:
@@ -130,6 +137,91 @@ static func pay_recipe(garden: Dictionary, grade: String) -> bool:
 		return false
 	_spend_materials(garden["stock"], materials)
 	return true
+
+
+# ---- 하네스 강화·분해 ----
+## 장비의 "plus"는 강화 단계(없으면 0), "base"는 첫 강화 전의 능력치.
+## hp·atk·def에는 늘 강화가 반영된 값을 두어 다른 곳은 그대로 읽으면 된다.
+
+static func plus_of(item: Dictionary) -> int:
+	return int(item.get("plus", 0))
+
+
+static func max_plus() -> int:
+	return int(_config()["enhance"]["maxPlus"])
+
+
+static func enhanced_stats(base: Dictionary, slot: String, plus: int) -> Dictionary:
+	## 기본 능력치에 단계마다 statPerPlus 비율을 더한다. 주 능력치는 반올림으로 그대로면 1을 더한다.
+	var percent := float(_config()["enhance"]["statPerPlus"]) * 100.0
+	var main := str(MAIN_STAT.get(slot, ""))
+	var out := {}
+	for key in STATS:
+		var value := int(base.get(key, 0))
+		for step in range(1, plus + 1):
+			var next := int(round(float(base.get(key, 0)) * (100.0 + percent * step) / 100.0))
+			value = maxi(next, value + 1) if key == main else next
+		out[key] = value
+	return out
+
+
+static func _base_of(item: Dictionary) -> Dictionary:
+	if plus_of(item) > 0 and item.has("base"):
+		return item["base"]
+	var out := {}
+	for key in STATS:
+		out[key] = int(item.get(key, 0))
+	return out
+
+
+static func next_stats(item: Dictionary) -> Dictionary:
+	return enhanced_stats(_base_of(item), str(item.get("slot", "")), plus_of(item) + 1)
+
+
+static func enhance_cost(item: Dictionary) -> Dictionary:
+	## 다음 단계의 {"gold", "materials"}. 최대 강화면 빈 딕셔너리.
+	var plus := plus_of(item)
+	return _config()["enhance"]["steps"][plus] if plus < max_plus() else {}
+
+
+static func apply_enhance(item: Dictionary) -> void:
+	## 값을 치른 뒤 한 단계 올린다(최대 강화 확인은 enhance_cost로).
+	var base := _base_of(item)
+	var stats := next_stats(item)
+	item["base"] = base
+	item["plus"] = plus_of(item) + 1
+	item.merge(stats, true)
+
+
+static func pay_enhance(garden: Dictionary, item: Dictionary) -> bool:
+	var materials: Dictionary = enhance_cost(item)["materials"]
+	if not _has_materials(garden["stock"], materials):
+		return false
+	_spend_materials(garden["stock"], materials)
+	return true
+
+
+static func dismantle_parts(item: Dictionary) -> int:
+	## 등급별 부품 + 강화에 쓴 부품의 절반(버림).
+	var rule: Dictionary = _config()["dismantle"]
+	var spent := 0
+	for step in range(mini(plus_of(item), max_plus())):
+		spent += int(_config()["enhance"]["steps"][step]["materials"].get("part", 0))
+	return int(rule.get(str(item.get("grade", "C")), rule["C"])) + int(floor(spent * float(rule["refund"])))
+
+
+static func sanitize_gear(item: Dictionary) -> void:
+	## 저장값 보정: plus는 0~최대. base가 없거나 망가졌으면 강화 기록을 지운다(능력치는 그대로).
+	if not item.has("plus") and not item.has("base"):
+		return
+	var plus := clampi(int(_number(item.get("plus"))), 0, max_plus())
+	var base: Variant = item.get("base")
+	if plus > 0 and typeof(base) == TYPE_DICTIONARY \
+			and STATS.all(func(key: String) -> bool: return typeof(base.get(key)) in [TYPE_INT, TYPE_FLOAT]):
+		item["plus"] = plus
+	else:
+		item.erase("plus")
+		item.erase("base")
 
 
 static func apply_raid_loss(garden: Dictionary) -> Dictionary:

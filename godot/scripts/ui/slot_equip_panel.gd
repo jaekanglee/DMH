@@ -304,7 +304,7 @@ func _refresh_current_box(cur: Dictionary) -> void:
 		var grade := str(cur.get("grade", "C")).to_upper()
 		var grade_col: Color = UiKit.grade_color(grade)
 		_current_panel.add_theme_stylebox_override("panel", UiKit.style_box(grade_col, 1, 10, UiKit.COLOR_CARD_BG, 5, 4))
-		var head := UiKit.make_label("현재: [%s] %s" % [grade, str(cur.get("name", "하네스"))], 10, grade_col)
+		var head := UiKit.make_label("현재: [%s] %s" % [grade, UiKit.gear_name(cur)], 10, grade_col)
 		head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_current_box.add_child(head)
@@ -365,7 +365,7 @@ func _refresh_right(cur: Dictionary, meta: Dictionary) -> void:
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 4)
 		panel.add_child(box)
-		var q := UiKit.make_label("[%s] %s 장비를 해제하시겠습니까?" % [c_grade, str(cur.get("name", "하네스"))], 11, UiKit.COLOR_GOLD_SOFT)
+		var q := UiKit.make_label("[%s] %s 장비를 해제하시겠습니까?" % [c_grade, UiKit.gear_name(cur)], 11, UiKit.COLOR_GOLD_SOFT)
 		q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(q)
 		box.add_child(UiKit.make_label("해제된 장비는 가방(장비 탭)으로 돌아갑니다.", 10, UiKit.COLOR_TEXT_MUTED))
@@ -438,7 +438,7 @@ func _make_current_card(cur: Dictionary) -> PanelContainer:
 	title_row.add_theme_constant_override("separation", 4)
 	info.add_child(title_row)
 	title_row.add_child(UiKit.make_pill("착용중", 10, Color(0.07, 0.07, 0.07), UiKit.COLOR_GOLD, UiKit.COLOR_GOLD, 8))
-	var name_label := UiKit.make_label("[%s] %s" % [grade, str(cur.get("name", "하네스"))], 11, grade_col)
+	var name_label := UiKit.make_label("[%s] %s" % [grade, UiKit.gear_name(cur)], 11, grade_col)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -482,7 +482,7 @@ func _make_candidate_card(item: Dictionary, bag_idx: int, cur_hp: int, cur_atk: 
 	title_row.add_theme_constant_override("separation", 4)
 	info.add_child(title_row)
 	title_row.add_child(UiKit.make_label("[%s]" % grade, 11, grade_col))
-	var name_label := UiKit.make_label(str(item.get("name", "하네스")), 11, UiKit.COLOR_TEXT)
+	var name_label := UiKit.make_label(UiKit.gear_name(item), 11, UiKit.COLOR_TEXT)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -574,7 +574,7 @@ func _do_equip(bag_idx: int) -> void:
 	_hover_bag_idx = -1
 	confirm_unequip = false
 	if ok:
-		_set_hint("%s에게 [%s] %s 착용!" % [mon_name, str(item.get("grade", "C")).to_upper(), str(item.get("name", "하네스"))], UiKit.COLOR_GOLD_SOFT)
+		_set_hint("%s에게 [%s] %s 착용!" % [mon_name, str(item.get("grade", "C")).to_upper(), UiKit.gear_name(item)], UiKit.COLOR_GOLD_SOFT)
 	else:
 		_set_hint("장착할 수 없어요.", UiKit.COLOR_RED)
 	_queue_refresh()

@@ -345,7 +345,7 @@ func _make_harness_card(item: Dictionary, bag_idx: int) -> PanelContainer:
 	top.add_child(UiKit.make_pill("%s · %s" % [grade, slot_text], 10, grade_col, grade_col,
 		Color(grade_col.r, grade_col.g, grade_col.b, 0.14), 9))
 
-	var name_label := UiKit.make_label(str(item.get("name", meta.get("baseName", "하네스"))), 11, UiKit.COLOR_TEXT)
+	var name_label := UiKit.make_label(UiKit.gear_name(item, str(meta.get("baseName", "하네스"))), 11, UiKit.COLOR_TEXT)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
