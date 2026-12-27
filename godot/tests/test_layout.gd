@@ -28,6 +28,7 @@ func _ready() -> void:
 		await _test_monster_detail_fits(screen)
 		await _test_slot_equip_fits(screen)
 		await _test_save_screens_fit(screen)
+		await _test_garden_fits(screen)
 	print("=== RESULT: PASS=%d FAIL=%d ===" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -307,3 +308,88 @@ func _test_save_screens_fit(screen: Vector2i) -> void:
 	if saved != "":
 		FileAccess.open(GameState.SAVE_PATH, FileAccess.WRITE).store_string(saved)
 	vp.free()
+
+
+func _test_garden_fits(screen: Vector2i) -> void:
+	## 시설 6곳과 공방의 세 탭이 화면 안에 들어가야 한다. 목록은 세로로만 넘칠 수 있다.
+	GameState.new_game()
+	GameState.claim_base("gold")
+	for i in range(8):
+		var mon := BattleRules.make_mon(7, 50)
+		mon["name"] = "여섯글자이름"
+		for slot in GameState.HARNESS_SLOT_ORDER:
+			mon["harness"][slot] = BattleRules.roll_harness(slot, "S", "금빛마을")
+		GameState.add_mon(mon)
+	GameState.party[0]["job"] = "assemble"
+	GameState.party[1]["job"] = "assemble"
+	for i in range(GameState.MAX_HARNESS_BAG):
+		var item := BattleRules.roll_harness("body", "S", "금빛마을")
+		for k in range(i % 6):
+			item = item if int(item.get("plus", 0)) >= 5 else _enhanced(item)
+		GameState.add_harness(item)
+	GameState.gold = 9999999
+	for id in GameState.garden["stock"]:
+		GameState.garden["stock"][id] = 200
+	var vp := SubViewport.new()
+	vp.size = screen
+	add_child(vp)
+	var g = load("res://scripts/garden/garden.gd").new()
+	vp.add_child(g)
+	g.set_process(false)
+	var shots := [["mine", ""], ["crystal", ""], ["workshop", "craft"], ["workshop", "enhance"], ["workshop", "dismantle"], ["workshop", "confirm"]]
+	for shot in shots:
+		g._open_station(shot[0])
+		if shot[1] == "confirm":
+			g._tap_dismantle(GameState.harness_bag[0])
+		elif shot[1] != "":
+			g._set_tab(shot[1])
+		g._show_notice("금빛마을 수호의 몸통 하네스 +5 분해 · 부품 +23", true)
+		await _frames()
+		_check_garden(g, screen, "%s %s" % shot)
+	vp.free()
+
+
+func _enhanced(item: Dictionary) -> Dictionary:
+	load("res://scripts/garden/garden_rules.gd").apply_enhance(item)
+	return item
+
+
+func _check_garden(g: Control, screen: Vector2i, label: String) -> void:
+	var bounds := Rect2(Vector2.ZERO, screen)
+	var top: Control = g.find_child("TopBar", true, false)
+	var side: Control = g.find_child("SidePanel", true, false)
+	_check(bounds.encloses(top.get_global_rect()), "garden top bar fits %s: %s (%s)" % [screen, label, top.get_global_rect()])
+	_check(bounds.encloses(side.get_global_rect()), "garden panel fits %s: %s (%s)" % [screen, label, side.get_global_rect()])
+	_check(_clipped(g).is_empty(), "garden text fits %s: %s %s" % [screen, label, _clipped(g)])
+	var cards: Array = []
+	for id in ["mine", "wood", "smelt", "assemble", "crystal", "workshop"]:
+		var card: Control = g.find_child("Station_" + id, true, false)
+		var rect := card.get_global_rect()
+		_check(bounds.encloses(rect) and rect.end.x <= side.get_global_rect().position.x and rect.position.y >= top.get_global_rect().end.y,
+			"garden station inside field %s: %s (%s)" % [screen, id, rect])
+		for other in cards:
+			_check(not rect.intersects(other), "garden stations apart %s: %s" % [screen, id])
+		cards.append(rect)
+		for c in card.find_children("*", "Label", true, false):
+			if c.is_visible_in_tree():
+				_check(rect.encloses(c.get_global_rect()), "garden station text inside %s: %s %s" % [screen, id, c.text])
+	var notice: Control = g.find_child("Notice", true, false)
+	for rect in cards:
+		_check(not rect.intersects(notice.get_global_rect()), "garden notice clear of stations %s" % screen)
+	## 패널 안 글자·버튼은 가로로 넘치지 않고, 스크롤 밖의 것은 세로로도 보여야 한다.
+	var inner := side.get_global_rect()
+	for c in side.find_children("*", "Control", true, false):
+		if not (c is Label or c is Button) or not c.is_visible_in_tree():
+			continue
+		var rect: Rect2 = c.get_global_rect()
+		var scrolled := false
+		var parent: Node = c.get_parent()
+		while parent != side:
+			scrolled = scrolled or parent is ScrollContainer
+			parent = parent.get_parent()
+		var text := str(c.get("text"))
+		_check(rect.position.x >= inner.position.x and rect.end.x <= inner.end.x + 0.5, "garden panel width %s: %s %s (%s)" % [screen, label, text, rect])
+		if not scrolled:
+			_check(rect.end.y <= screen.y, "garden panel height %s: %s %s (%s)" % [screen, label, text, rect])
+	for scroll in side.find_children("*", "ScrollContainer", true, false):
+		_check(scroll.size.y >= 90.0, "garden list is tall enough %s: %s (%.0f)" % [screen, label, scroll.size.y])

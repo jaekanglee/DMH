@@ -24,6 +24,7 @@ func _ready() -> void:
 	_test_broken_text()
 	_test_hostile_data()
 	_test_position()
+	_test_enhanced_gear()
 	_test_import_and_backup()
 	await _test_menu_flow()
 	await _test_starter_flow()
@@ -65,7 +66,7 @@ func _setup() -> void:
 	GameState.gold = 28000
 	GameState.bosses = {"tide": 1700000000}
 	GameState.boss_wins = {"tide": 2}
-	GameState.garden["progress"] = {"mine": 0.5, "smelt": 0.25, "wood": 0.0}
+	GameState.garden["progress"] = {"mine": 0.5, "smelt": 0.25, "wood": 0.0, "assemble": 0.0, "crystal": 0.0}
 
 
 func _dump() -> String:
@@ -160,6 +161,9 @@ func _test_hostile_data() -> void:
 		"ppMap value": func(d: Dictionary) -> void: d["party"][0]["ppMap"] = {"a": []},
 		"harness slot": func(d: Dictionary) -> void: d["party"][0]["harness"]["head"] = {"slot": "tail"},
 		"harness stat": func(d: Dictionary) -> void: d["party"][1]["harness"]["head"]["hp"] = [],
+		"plus text": func(d: Dictionary) -> void: d["party"][1]["harness"]["head"]["plus"] = "3",
+		"base number": func(d: Dictionary) -> void: d["party"][1]["harness"]["head"]["base"] = 3,
+		"base value": func(d: Dictionary) -> void: d["party"][1]["harness"]["head"]["base"] = {"hp": []},
 		"huge number": func(d: Dictionary) -> void: d["gold"] = 1.0e30,
 		"gold array": func(d: Dictionary) -> void: d["gold"] = [],
 		"started text": func(d: Dictionary) -> void: d["started"] = "x",
@@ -184,6 +188,23 @@ func _test_hostile_data() -> void:
 		_rejected(_code_of(JSON.stringify(d)), label)
 	var lean := {"version": 1, "party": [_data()["party"][0]]}
 	_check(SaveCode.import_code(_code_of(JSON.stringify(lean))) == "" and GameState.party.size() == 1, "lean save: accepted")
+
+
+func _test_enhanced_gear() -> void:
+	_setup()
+	GameState.gold = 1000
+	GameState.garden["stock"]["part"] = 9
+	GameState.garden["stock"]["crystal"] = 4
+	_check(GameState.enhance_harness(GameState.harness_bag[0]) == "", "enhanced: setup")
+	var before := _dump()
+	var code := SaveCode.export_code()
+	GameState.new_game()
+	_check(SaveCode.import_code(code) == "" and _dump() == before, "enhanced: roundtrip")
+	var d := _data()
+	d["garden"]["stock"].erase("part")
+	d["garden"]["stock"].erase("crystal")
+	_check(SaveCode.import_code(_code_of(JSON.stringify(d))) == "", "old code: accepted without new fields")
+	_check(int(GameState.garden["stock"]["part"]) == 0 and not GameState.harness_bag[0].has("plus"), "old code: defaults")
 
 
 func _test_position() -> void:

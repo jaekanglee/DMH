@@ -8,16 +8,32 @@
   "resources": {
     "ore": {"name": "광석"},
     "wood": {"name": "목재"},
-    "ingot": {"name": "주괴"}
+    "ingot": {"name": "주괴"},
+    "part": {"name": "부품"},
+    "crystal": {"name": "수정"}
   },
   "facilities": {
-    "mine": {"name": "채광장", "el": "ground", "seats": 2, "output": "ore", "input": {}},
-    "wood": {"name": "나무밭", "el": "grass", "seats": 2, "output": "wood", "input": {}},
-    "smelt": {"name": "제련소", "el": "fire", "seats": 1, "output": "ingot", "input": {"ore": 2}, "keep": {"ore": 10}}
+    "mine": {"name": "채광장", "els": ["ground", "dragon"], "seats": 2, "bases": 1, "output": "ore", "input": {}},
+    "wood": {"name": "나무밭", "els": ["grass", "water"], "seats": 2, "bases": 1, "output": "wood", "input": {}},
+    "smelt": {"name": "제련소", "els": ["fire"], "seats": 2, "bases": 1, "output": "ingot", "input": {"ore": 2}, "keep": {"ore": 10}},
+    "assemble": {"name": "조립 공장", "els": ["electric", "neutral"], "seats": 2, "bases": 2, "output": "part", "input": {"ingot": 1, "wood": 1}, "keep": {"ingot": 16, "wood": 40}},
+    "crystal": {"name": "수정 동굴", "els": ["ice", "dark"], "seats": 1, "bases": 3, "output": "crystal", "slow": 3, "input": {}}
   },
   "recipes": {
     "C": {"gold": 100, "materials": {"wood": 10, "ore": 10}},
     "B": {"gold": 300, "materials": {"wood": 20, "ingot": 6}},
     "A": {"gold": 800, "materials": {"wood": 40, "ingot": 16}}
-  }
+  },
+  "enhance": {
+    "maxPlus": 5,
+    "statPerPlus": 0.1,
+    "steps": [
+      {"gold": 500, "materials": {"part": 2}},
+      {"gold": 1200, "materials": {"part": 4}},
+      {"gold": 2000, "materials": {"part": 6}},
+      {"gold": 3000, "materials": {"part": 8, "crystal": 4}},
+      {"gold": 4500, "materials": {"part": 10, "crystal": 8}}
+    ]
+  },
+  "dismantle": {"C": 1, "B": 2, "A": 4, "S": 8, "refund": 0.5}
 }

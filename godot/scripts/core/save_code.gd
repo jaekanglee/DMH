@@ -188,7 +188,9 @@ static func _valid_mon(mon: Variant) -> bool:
 
 static func _valid_gear(item: Variant) -> bool:
 	return typeof(item) == TYPE_DICTIONARY \
-		and _fields(item, {"id": "s", "slot": "s", "grade": "s", "name": "s", "hp": "n", "atk": "n", "def": "n"}) \
+		and _fields(item, {"id": "s", "slot": "s", "grade": "s", "name": "s", "hp": "n", "atk": "n", "def": "n",
+			"plus": "n", "base": "d"}) \
+		and _all_values(item.get("base", {}), _is_num) \
 		and GameState.HARNESS_SLOT_ORDER.has(item.get("slot")) and ["C", "B", "A", "S"].has(item.get("grade"))
 
 

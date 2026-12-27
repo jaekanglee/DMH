@@ -565,7 +565,7 @@ func _make_slot_card(slot: String, entry: Variant) -> PanelContainer:
 		top.add_child(UiKit.make_label("비어 있음", 10, UiKit.COLOR_TEXT_DIM))
 
 	if equipped:
-		var name_label := UiKit.make_label(str(item.get("name", meta.get("baseName", "하네스"))), 10, UiKit.COLOR_TEXT_MUTED)
+		var name_label := UiKit.make_label(UiKit.gear_name(item, str(meta.get("baseName", "하네스"))), 10, UiKit.COLOR_TEXT_MUTED)
 		name_label.clip_text = true
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL

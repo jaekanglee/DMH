@@ -277,6 +277,19 @@ static func mon_harness(mon: Dictionary) -> Dictionary:
 	return {}
 
 
+static func gear_name(item: Dictionary, fallback: String = "하네스") -> String:
+	## 화면에 보이는 장비 이름 — 강화했으면 뒤에 " +3".
+	var plus := int(item.get("plus", 0))
+	return str(item.get("name", fallback)) + (" +%d" % plus if plus > 0 else "")
+
+
+static func overflow_text(parts: int) -> String:
+	## 가방이 넘쳐 자동 분해했을 때의 안내.
+	if parts == 0:
+		return "가방도 부품 창고도 가득 차 하네스 1개를 버렸어요."
+	return "가방이 가득 차 하네스를 분해해 부품 +%d" % parts
+
+
 static func harness_stats_text(item: Dictionary) -> String:
 	return "생+%d · 공+%d · 방+%d" % [
 		int(item.get("hp", 0)),

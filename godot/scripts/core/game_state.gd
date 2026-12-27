@@ -203,12 +203,37 @@ func claim_base(town_id: String) -> bool:
 	return true
 
 
-func add_harness(harness: Dictionary) -> void:
-	## index.html과 같이 최신 항목을 맨 앞에 넣고 MAX_HARNESS_BAG(30) 초과분은 버린다.
+func add_harness(harness: Dictionary) -> int:
+	## 최신 항목을 맨 앞에 넣는다. MAX_HARNESS_BAG(30)을 넘으면 원래 있던 것 중 가장 낮은 것을
+	## 분해해 부품으로 돌려준다. 반환: 얻은 부품 수(넘치지 않았으면 -1).
 	harness_bag.push_front(harness)
+	var gained := -1
 	while harness_bag.size() > MAX_HARNESS_BAG:
-		harness_bag.pop_back()
+		var item: Dictionary = harness_bag.pop_at(_weakest_bag_index())
+		var parts := clampi(GardenRules.dismantle_parts(item), 0, maxi(0, _part_room()))
+		garden["stock"]["part"] = int(garden["stock"]["part"]) + parts
+		gained = maxi(gained, 0) + parts
 	harness_bag_changed.emit()
+	if gained > 0:
+		garden_changed.emit()
+	return gained
+
+
+func _weakest_bag_index() -> int:
+	## 방금 넣은 0번을 빼고: 등급이 낮고, 강화가 낮고, 오래된(뒤쪽) 순.
+	var ranks: Dictionary = GameData.harness.get("gradeRank", {})
+	var worst := 1
+	var worst_key := [INF, INF]
+	for i in range(1, harness_bag.size()):
+		var key := [float(ranks.get(str(harness_bag[i].get("grade", "C")), 0)), float(GardenRules.plus_of(harness_bag[i]))]
+		if key <= worst_key:
+			worst = i
+			worst_key = key
+	return worst
+
+
+func _part_room() -> int:
+	return int(GameData.garden["stockCap"]) - int(garden["stock"]["part"])
 
 
 func boss_rest_left(boss_id: String, now: int = -1) -> int:
@@ -273,6 +298,8 @@ func assign_job(party_idx: int, facility_id: String, now: int = -1) -> String:
 			return "없는 시설이에요."
 		if claimed_base_count() <= 0:
 			return "거점을 먼저 활성화해 주세요."
+		if claimed_base_count() < int(fac["bases"]):
+			return "거점 %d곳을 활성화해야 %s에 배정할 수 있어요." % [int(fac["bases"]), str(fac["name"])]
 		if int(mon.get("hp", 0)) <= 0:
 			return "기절한 도트몬은 일할 수 없어요."
 		if party.filter(func(m: Dictionary) -> bool: return str(m.get("job", "")) == facility_id).size() >= int(fac["seats"]):
@@ -318,6 +345,46 @@ func craft_harness(slot: String, grade: String) -> String:
 	spend_gold(int(recipe["gold"]))
 	add_harness(BattleRules.roll_harness(slot, grade, "정원"))
 	guide["crafted"] = true
+	garden_changed.emit()
+	return ""
+
+
+func enhance_harness(item: Dictionary) -> String:
+	## 가방이나 착용 중인 하네스를 한 단계 강화한다. 실패 확률은 없고, 안내 문구를 돌려줄 때는 아무것도 쓰지 않는다.
+	var is_item := func(v: Variant) -> bool: return is_same(v, item)
+	var wearer := {}
+	for mon in party:
+		if _worn_gear(mon).any(is_item):
+			wearer = mon
+	if wearer.is_empty() and not harness_bag.any(is_item):
+		return "강화할 장비를 찾을 수 없어요."
+	var cost := GardenRules.enhance_cost(item)
+	if cost.is_empty():
+		return "이미 최대로 강화했어요."
+	if gold < int(cost["gold"]):
+		return "골드가 부족해요."
+	if not GardenRules.pay_enhance(garden, item):
+		return "재료가 부족해요."
+	spend_gold(int(cost["gold"]))
+	GardenRules.apply_enhance(item)
+	harness_bag_changed.emit()
+	garden_changed.emit()
+	if not wearer.is_empty():
+		BattleRules.sync_mon_stats(wearer, false)
+		party_changed.emit()
+	return ""
+
+
+func dismantle_harness(bag_idx: int) -> String:
+	## 가방의 하네스를 부품으로 바꾼다. 성공하면 "", 실패하면 안내 문구.
+	if bag_idx < 0 or bag_idx >= harness_bag.size():
+		return "분해할 장비를 찾을 수 없어요."
+	var parts := GardenRules.dismantle_parts(harness_bag[bag_idx])
+	if parts > _part_room():
+		return "부품 창고가 가득 찼어요."
+	harness_bag.remove_at(bag_idx)
+	garden["stock"]["part"] = int(garden["stock"]["part"]) + parts
+	harness_bag_changed.emit()
 	garden_changed.emit()
 	return ""
 
@@ -567,6 +634,8 @@ func from_dict(raw: Dictionary) -> void:
 			party.append(BattleRules.normalize_mon(entry))
 			if GardenRules.facility(str(entry.get("job", ""))).is_empty():
 				entry["job"] = ""
+			for item in _worn_gear(entry):
+				GardenRules.sanitize_gear(item)
 	garden = GardenRules.sanitize(data.get("garden"))
 
 	var loaded_bag: Variant = data.get("bag", {})
@@ -591,6 +660,7 @@ func from_dict(raw: Dictionary) -> void:
 	harness_bag.clear()
 	for entry in data.get("harness_bag", []):
 		if typeof(entry) == TYPE_DICTIONARY:
+			GardenRules.sanitize_gear(entry)
 			harness_bag.append(entry)
 
 	var loaded_bosses: Variant = data.get("bosses", {})
