@@ -41,6 +41,7 @@
         6,
         7
       ],
+      "giant": 6,
       "rewardMon": 1,
       "rewardSlot": "head"
     },
@@ -80,6 +81,7 @@
         39,
         48
       ],
+      "giant": 2,
       "rewardMon": 4,
       "rewardSlot": "body"
     },
@@ -120,6 +122,7 @@
         37,
         43
       ],
+      "giant": 12,
       "rewardMon": 10,
       "rewardSlot": "gloves"
     }

@@ -13,6 +13,8 @@ var tex: Dictionary = {}
 var anim_t: float = 0.0
 var effects: Array = []
 var core_hp_ratio: float = 1.0
+## 거대 보스(defense.gd가 넣는다). 보호막·기절 표시에 쓴다.
+var boss: Dictionary = {}
 
 
 func _ready() -> void:
@@ -96,6 +98,17 @@ func _draw() -> void:
 			var blink := 0.55 + 0.45 * sin(anim_t * 14.0)
 			tint = Color(1.0, 0.55 + 0.25 * blink, 0.55 + 0.25 * blink, 1.0)
 		draw_texture_rect(core_tex, Rect2(66.0, 52.0, 28.0, 30.0), false, tint)
+	# 7-1) 보스 보호막(청록 막) · 기절(머리 위를 도는 노란 점)
+	if not boss.is_empty() and float(boss["hp"]) > 0.0:
+		var at := Vector2(float(boss["x"]), float(boss["y"]))
+		if float(boss["shield"]) > 0.0:
+			var r := 33.0 + sin(anim_t * 6.0)
+			draw_circle(at, r, Color(0.49, 0.89, 0.99, 0.28))
+			draw_arc(at, r, 0.0, TAU, 40, Color(0.49, 0.89, 0.99, 0.95), 2.5, true)
+		elif float(boss["stun"]) > 0.0:
+			for i in range(3):
+				var a := anim_t * 5.0 + TAU * float(i) / 3.0
+				draw_circle(at + Vector2(cos(a) * 26.0, -29.0 + sin(a) * 5.0), 3.0, Color("#ffd447"))
 	# 8) 스킬 이펙트 (aoe 원 / line)
 	for ef in effects:
 		if typeof(ef) != TYPE_DICTIONARY:
